@@ -21,7 +21,9 @@ public static class StickMath
     }
     public static ControllerState Apply(ControllerState state, StickProfile? profile, BridgeOptions options)
     {
-        ushort[] axes = [state.LeftX, state.LeftY, state.RightX, state.RightY];
+        if (options.StickDeadzone <= 0 && (!options.UseStickCalibration || profile is not { Valid: true }))
+            return state;
+        Span<ushort> axes = [state.LeftX, state.LeftY, state.RightX, state.RightY];
         if (options.UseStickCalibration && profile is { Valid: true })
             for (int i = 0; i < 4; i++) axes[i] = profile.Map(axes[i], i);
         if (options.StickDeadzone > 0)

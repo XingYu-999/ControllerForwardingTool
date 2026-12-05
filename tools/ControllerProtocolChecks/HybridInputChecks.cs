@@ -59,6 +59,7 @@ internal static class HybridInputChecks
         var snapshot = new GamepadSnapshot(ControllerButtons.A, [.5, -.25, -.4, .3, .25, 0], [], [], 100, true, null, null, []);
         var frame = new GamepadFrame([pad], new Dictionary<uint, GamepadSnapshot> { [pad.Id] = snapshot }, "", 1);
         bridge.Select(BridgeInputKind.WindowsGamepad, pad); bridge.Windows(frame, 1);
+        Check((device.ReadInput(64)[3] & 6) == 4, "physical button arrives before the supplemental change");
         var raw = bridge.Comparison.Source;
         bridge.Supplement(mouse with { ReceivedAt = DateTimeOffset.Now }, new HashSet<int> { 'P', 'T' });
         Check(latest.Buttons == (ControllerButtons.B | ControllerButtons.X | ControllerButtons.ZL), "Windows source and keyboard buttons reach the same bridge output");

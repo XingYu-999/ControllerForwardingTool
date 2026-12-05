@@ -1,6 +1,6 @@
 # Third-party components
 
-Documentation scope: Controller Forwarding Tool 1.0.1 (2026-09-27). Component versions, attribution and original license texts below remain unchanged by this application release.
+This notice covers Controller Forwarding Tool 1.0.1 including the local VIIPER changes dated 2026-12-05.
 
 Controller Forwarding Tool (手柄转发工具, formerly NS2ProWin11) licenses its original application code under the MIT License; see the accompanying `LICENSE`. Use, modification, redistribution and commercial use of that original code do not require notifying the authors or obtaining additional permission, provided the MIT copyright and permission notices are retained. Third-party code, libraries, drivers and artwork remain subject to their respective licenses; the project's MIT License does not replace those terms. Original copyright notices and license texts are retained in the paths below.
 
@@ -9,14 +9,23 @@ From r5, releases are distributed as two adjacent downloads. From r7, their name
 | Component | Origin / version | License and source |
 | --- | --- | --- |
 | usbip-win2 Windows driver/client | [vadimgrn/usbip-win2 v0.9.7.7](https://github.com/vadimgrn/usbip-win2/releases/tag/v0.9.7.7) | BSD-2-Clause; `drivers/usbip-win2/v0.9.7.7/LICENSE.txt` |
-| VIIPER haptic service | [LeonChrome/XinHeLianSheng-Pro2-Bridge](https://github.com/LeonChrome/XinHeLianSheng-Pro2-Bridge), `source/final-three-in-one/tools/viiper/haptic-v0.8.0/viiper-haptic.exe`; based on [Alia5/VIIPER](https://github.com/Alia5/VIIPER) | GPL-3.0; `drivers/viiper/LICENSE.txt`; accompanying reference source snapshot `drivers/viiper/viiper-haptic-source.tar.gz` includes build files, `go.mod`, `go.sum` and upstream notices |
+| VIIPER haptic service | Local build of [LeonChrome/XinHeLianSheng-Pro2-Bridge](https://github.com/LeonChrome/XinHeLianSheng-Pro2-Bridge), based on [Alia5/VIIPER](https://github.com/Alia5/VIIPER) | GPL-3.0. See `drivers/viiper/LICENSE.txt` and the matching source archive `drivers/viiper/viiper-haptic-source.tar.gz`. |
 | VIIPER C# protocol client | Reference bridge `windows/v60_viiper_app/ViiperProtocolClient.cs`, adapted namespace | Apache-2.0; `drivers/viiper/BRIDGE-LICENSE.txt`; source header retains attribution |
 | SDL 3.4.16 | [libsdl-org/SDL release-3.4.16](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.16) | zlib; `drivers/sdl3/3.4.16/LICENSE.txt`; pristine source archive in that directory |
 | libusb 1.0.30 | [libusb/libusb v1.0.30](https://github.com/libusb/libusb/releases/tag/v1.0.30), MinGW64 DLL | LGPL-2.1-or-later; `drivers/libusb/1.0.30/COPYING`; corresponding source tarball in that directory |
 
 SDL3.dll is a **custom build**, not the official prebuilt SDL DLL. It enables HIDAPI/libusb for Switch 2 USB and disables unused audio/video/render/camera backends. It is dynamically linked to libusb. `tools/build-sdl.ps1` in the companion source package rebuilds from the unmodified SDL source, using LLVM-MinGW 20260922 (ucrt x86_64), CMake 4.4.3 and Ninja 1.13.2. Pass the LLVM toolchain `bin` directory and CMake/Ninja paths. libusb's replaceable DLL and LGPL text remain in the runtime package; its source, header and import library are in the accompanying source package. Replacing the DLL does not require recompiling the C# application.
 
-VIIPER runs as a separate process and communicates over localhost TCP. Its binary is copied unchanged and pinned by SHA-256. The included source is the reference repository's `tools/viiper/haptic-src` snapshot; byte-for-byte reproducibility of that published binary has not been established. It can be inspected/rebuilt using its `README.md`, `justfile` and Go module files. Updating/rebuilding the backend also requires updating the pin in `VirtualControllerSession.cs` and rerunning the integration checks.
+VIIPER runs as a separate process on localhost. On 2026-12-05, Controller Forwarding Tool contributors modified the reference `tools/viiper/haptic-src` snapshot to preserve button transitions and report USB/IP connection changes. The modified files are in `internal/bridge`, `internal/server/usb/server.go` and the DualSense, NS2 Pro and Xbox 360 device implementations. The two test helper directories were restored from the same reference project's `third_party/esp-viiper/haptic-src`. The service and these modifications remain under GPL-3.0.
+
+To reproduce the bundled executable, extract the accompanying archive and run the following commands in `haptic-src` using Go 1.26.11 on Windows amd64. Compare the output hash against the table below. A backend change also requires updating the pin in `VirtualControllerSession.cs` and running `tools/ControllerProtocolChecks`.
+
+```powershell
+$env:CGO_ENABLED = "0"
+go test ./internal/bridge ./device/ns2pro ./device/xbox360 ./internal/server/usb
+go build -trimpath -buildvcs=false -ldflags="-s -w" -o viiper-haptic.exe ./cmd/viiper
+Get-FileHash viiper-haptic.exe
+```
 
 NuGet dependencies (Avalonia, CommunityToolkit.Mvvm and their transitive packages) retain their own package licenses. See the `.csproj` and NuGet package metadata for exact versions.
 
@@ -39,7 +48,7 @@ The USB registration path uses the same pairing exchange with USB-specific frami
 | File | SHA-256 |
 | --- | --- |
 | USBip-0.9.7.7-x64.exe | `51620FA5F9F8BE5932BC9D786DEEE557CE06D5407A99CAB490DCFAC71F185FEA` |
-| viiper-haptic.exe | `F153400F095817AF5056A6658A6EBD93A46F533F0BCD5E5DB3E59B0731278727` |
+| viiper-haptic.exe | `A030209D0211004BED147342C1A761AC4BF0B2099D16FD25A5C8CB9D903E83C8` |
 | SDL3.dll | `1931EDD584B82BD3B99F4EF1229A8C6707CDC37B16803ED2C2BA76C0F0B02011` |
 | libusb-1.0.dll | `5BD409849825009B6FE25861A6147F76D256AAB248F07049D78387E3BFF12D94` |
 

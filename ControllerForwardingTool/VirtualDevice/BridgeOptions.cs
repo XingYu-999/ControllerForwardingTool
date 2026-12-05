@@ -81,6 +81,12 @@ public sealed record BridgeOptions
             .ApplyTo(normalized) with { Mode = validMode };
     }
 
+    internal BridgeOptions WithRouteGain(VirtualControllerMode mode, double gain)
+    {
+        var updated = SaveRoute(mode, Route(mode) with { RumbleGain = gain });
+        return mode == Mode ? updated : updated.SelectRoute(Mode);
+    }
+
     public BridgeOptions SaveRoute(VirtualControllerMode mode, OutputRouteOptions route)
     {
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));

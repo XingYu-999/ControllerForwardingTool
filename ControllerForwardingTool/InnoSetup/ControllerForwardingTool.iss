@@ -1,5 +1,6 @@
 ﻿; 编译器：Inno Setup 6.5.0+；载荷：win-x64 / .NET 10 自包含文件夹发布。
 #define MyAppName "ControllerForwardingTool"
+#define MyAppId "0D3DCEB5-043B-4C82-ABF0-75BB9F9CBEB3"
 #define MyAppExeName "ControllerForwardingTool.exe"
 #ifndef MyPublishDir
   #define MyPublishDir "D:\Temp\Publish\ControllerForwardingTool\Release"
@@ -22,15 +23,16 @@
 
 [Setup]
 ; 本产品独立的固定 AppId；后续升级保持不变。
-AppId={{0D3DCEB5-043B-4C82-ABF0-75BB9F9CBEB3}
+AppId={{{#MyAppId}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}
 AppVerName=ControllerForwardingTool {#MyAppVersion}
 ; 根据安装范围自动选择当前用户的 Programs 或系统 Program Files 目录。
 DefaultDirName={autopf}\ControllerForwardingTool
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-DisableDirPage=no
+DisableDirPage=auto
 ; 首次安装默认仅当前用户；选择所有用户时才请求管理员权限。
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -38,13 +40,14 @@ PrivilegesRequiredOverridesAllowed=dialog
 UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
-MinVersion=10.0.22000
+MinVersion=6.1
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 SetupLogging=yes
 UninstallLogging=yes
 SetupIconFile=..\Assets\ControllerForwardingTool.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
+AppModifyPath="{app}\Maintenance\Setup.exe" /MODIFY {code:InstallScopeParameter}
 OutputDir={#MyOutputDir}
 OutputBaseFilename=ControllerForwardingTool-Setup-{#MyAppVersion}-x64
 Compression=lzma2
@@ -53,7 +56,8 @@ WizardStyle=modern
 WizardSizePercent=120,120
 WizardKeepAspectRatio=yes
 SetupMutex=ControllerForwardingTool.Setup
-CloseApplications=yes
+; 通过主程序的退出流程停止转发，避免 Restart Manager 单独关闭后端。
+CloseApplications=no
 RestartApplications=no
 
 [Languages]
@@ -61,15 +65,16 @@ Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "taskbaricon"; Description: "{cm:PinToTaskbar}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "{code:StartupTaskDescription}"; GroupDescription: "{cm:OtherOptions}"; Flags: checkedonce
+Name: "autostart"; Description: "{code:StartupTaskDescription}"; GroupDescription: "{cm:OtherOptions}"
 Name: "runasadmin"; Description: "{cm:RunAsAdmin}"; GroupDescription: "{cm:OtherOptions}"; Flags: unchecked
 
 [Files]
 ; 完整发布目录包含 .NET、Avalonia、原生 DLL、drivers 和许可证。
 ; 用户配置、诊断和开发产物不属于程序载荷，绝不作为升级文件覆盖。
-Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.tmp,*.log,bridge-settings.json,window-placement.json,diagnostics,logs,*.tar.gz,*.tar.bz2"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.tmp,*.log,bridge-settings.json,window-placement.json,diagnostics,logs,*.tar.gz,*.tar.bz2,\Maintenance"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{srcexe}"; DestDir: "{app}\Maintenance"; DestName: "Setup.exe"; Flags: external ignoreversion; Check: ShouldCacheSetup
 
 [Icons]
 Name: "{group}\手柄转发工具"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
@@ -96,6 +101,26 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 ; USB/IP 驱动由应用现有的“配置 USB/IP 驱动”入口按需安装/卸载。
 
 [CustomMessages]
+chinesesimplified.Update=更新安装
+english.Update=Update
+chinesesimplified.Reinstall=重新安装
+english.Reinstall=Reinstall
+chinesesimplified.Maintenance=程序文件将重新写入原目录，保留配置、校准数据和日志。
+english.Maintenance=Setup will replace the program files and keep your settings, calibration data and logs.
+chinesesimplified.Versions=已安装版本　%1%n安装包版本　%2%n安装目录　%3
+english.Versions=Installed version: %1%nPackage version: %2%nInstallation folder: %3
+chinesesimplified.InvalidVersion=已安装的版本较新，或无法识别版本号。请使用相同或更新版本的安装包。
+english.InvalidVersion=The installed version is newer or the version number is invalid. Use the same or a newer version of Setup.
+chinesesimplified.NoInstallation=当前安装范围内没有安装记录。请直接运行安装包进行首次安装。
+english.NoInstallation=No installation exists in this scope. Run Setup without /UPDATE or /MODIFY to install for the first time.
+chinesesimplified.KeepDirectory=更新或重新安装必须使用原安装目录。%n%1
+english.KeepDirectory=Updating or reinstalling requires the original installation folder.%n%1
+chinesesimplified.CloseClient=手柄转发工具正在运行。是否退出该程序并继续安装？手柄转发将停止。%n%n%1
+english.CloseClient=Exit the running Controller Forwarding Tool and continue installing? Controller forwarding will stop.%n%n%1
+chinesesimplified.Blocked=程序文件仍被占用或无法写入。请从托盘选择“退出”，等待转发停止后重试。如程序在其他登录会话中运行，请在该会话中退出。%n%n%1
+english.Blocked=Setup cannot replace this file. Choose Exit from the tray in the session running the application, wait for forwarding to stop, then retry.%n%n%1
+chinesesimplified.LegacyExit=旧版程序未退出。建议从托盘选择“退出”后重试。是否强制结束这个程序？未保存的更改可能丢失，设备连接可能无法正常释放。%n%n%1
+english.LegacyExit=The older application is still running. We recommend choosing Exit from the tray and retrying. Force it to stop? Unsaved changes may be lost and devices may remain connected.%n%n%1
 chinesesimplified.OtherOptions=其他选项：
 chinesesimplified.PinToTaskbar=尝试固定到任务栏（取决于 Windows 支持）
 chinesesimplified.StartupCurrentUser=开机时自动启动（当前用户）
@@ -116,6 +141,85 @@ english.InstallDirCurrentUserHint=To install in a protected folder, exit and res
 [Code]
 const
   CompatibilityKey = 'Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#MyAppId}}_is1';
+var
+  InstalledDirectory, InstalledVersion, MaintenanceAction: String;
+  UpdateMode: Boolean;
+
+function HasParameter(const Value: String): Boolean;
+var I: Integer;
+begin
+  Result := True;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Value) = 0 then Exit;
+  Result := False;
+end;
+
+function InstallScopeParameter(Param: String): String;
+begin
+  if IsAdminInstallMode then Result := '/ALLUSERS'
+  else Result := '/CURRENTUSER';
+end;
+
+function ShouldCacheSetup: Boolean;
+begin
+  Result := CompareText(ExpandFileName(ExpandConstant('{srcexe}')),
+    ExpandFileName(ExpandConstant('{app}\Maintenance\Setup.exe'))) <> 0;
+end;
+
+function InitializeSetup: Boolean;
+var
+  OldVersion, PackageVersion: Int64;
+  Error: String;
+begin
+  UpdateMode := HasParameter('/UPDATE');
+  Error := '';
+  if RegQueryStringValue(HKA, UninstallKey, 'Inno Setup: App Path', InstalledDirectory) then
+  begin
+    RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', InstalledVersion);
+    if not StrToVersion(InstalledVersion, OldVersion) or
+       not StrToVersion('{#MyAppVersion}', PackageVersion) then
+      Error := CustomMessage('InvalidVersion')
+    else if ComparePackedVersion(OldVersion, PackageVersion) > 0 then
+      Error := CustomMessage('InvalidVersion')
+    else if ComparePackedVersion(OldVersion, PackageVersion) = 0 then
+      MaintenanceAction := CustomMessage('Reinstall')
+    else
+      MaintenanceAction := CustomMessage('Update');
+    Log(MaintenanceAction + ' ' + InstalledVersion + ' -> {#MyAppVersion}: ' + InstalledDirectory);
+  end
+  else if UpdateMode or HasParameter('/MODIFY') then
+    Error := CustomMessage('NoInstallation');
+  Result := Error = '';
+  if not Result then SuppressibleMsgBox(Error, mbError, MB_OK, IDOK);
+end;
+
+function MaintenanceDetails: String;
+begin
+  Result := FmtMessage(CustomMessage('Versions'), [
+    InstalledVersion, '{#MyAppVersion}', InstalledDirectory]);
+end;
+
+procedure InitializeWizard;
+begin
+  if (MaintenanceAction <> '') and not UpdateMode and not WizardSilent then
+    CreateOutputMsgPage(wpWelcome, MaintenanceAction,
+      CustomMessage('Maintenance'), MaintenanceDetails);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := UpdateMode and (PageID < wpReady);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (MaintenanceAction <> '') and (CurPageID = wpReady) then
+  begin
+    if UpdateMode then WizardForm.ReadyMemo.Text := MaintenanceDetails;
+    WizardForm.NextButton.Caption := MaintenanceAction;
+  end;
+end;
 
 function StartupTaskDescription(Param: String): String;
 begin
@@ -196,8 +300,45 @@ begin
   end;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+function ImageLocked(const Path: String): Boolean;
+var Stream: TFileStream;
 begin
+  Result := False;
+  if not FileExists(Path) then Exit;
+  try
+    { Open without truncation. This also detects processes in other sessions. }
+    Stream := TFileStream.Create(Path, fmOpenWrite or fmShareDenyNone);
+    Stream.Free;
+  except
+    Result := True;
+  end;
+end;
+
+function LockedFileError: String;
+var Path: String;
+begin
+  Result := '';
+  Path := ExpandConstant('{app}\{#MyAppExeName}');
+  if not ImageLocked(Path) then
+  begin
+    Path := ExpandConstant('{app}\drivers\viiper\viiper-haptic.exe');
+    if not ImageLocked(Path) then Exit;
+  end;
+  Result := FmtMessage(CustomMessage('Blocked'), [Path]);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var Error: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    Error := LockedFileError;
+    if Error <> '' then
+    begin
+      SuppressibleMsgBox(Error, mbError, MB_OK, IDOK);
+      Abort;
+    end;
+  end;
   if CurStep = ssPostInstall then
   begin
     SetRunAsAdmin(WizardIsTaskSelected('runasadmin'));
@@ -217,6 +358,83 @@ function CreateProbeFile(FileName: String; DesiredAccess, ShareMode: Cardinal;
 
 function CloseProbeFile(Handle: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
+
+function FindClientWindow(Parent, After: HWND; ClassName: THandle; Title: String): HWND;
+  external 'FindWindowExW@user32.dll stdcall';
+function WindowProcess(Window: HWND; var PID: Cardinal): Cardinal;
+  external 'GetWindowThreadProcessId@user32.dll stdcall';
+function OpenProcess(Access: Cardinal; Inherit: Boolean; PID: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function ProcessPath(Process: THandle; Flags: Cardinal; Path: String; var Size: Cardinal): Boolean;
+  external 'QueryFullProcessImageNameW@kernel32.dll stdcall';
+function RegisterExitMessage(Name: String): Cardinal;
+  external 'RegisterWindowMessageW@user32.dll stdcall';
+function SendExitMessage(Window: HWND; Msg: Cardinal; WParam, LParam: THandle;
+  Flags, Timeout: Cardinal; var Reply: THandle): THandle;
+  external 'SendMessageTimeoutW@user32.dll stdcall';
+function WaitForExit(Process: THandle; Timeout: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function TerminateProcess(Process: THandle; ExitCode: Cardinal): Boolean;
+  external 'TerminateProcess@kernel32.dll stdcall';
+
+{ FindWindowEx also sees the hidden tray window. Keep the verified process
+  handle open so its PID cannot be recycled during either confirmation. }
+procedure CloseInstalledClient(const Path: String);
+var
+  Window: HWND;
+  Process, ForceHandle, Reply: THandle;
+  PID, Owner, Size, Msg: Cardinal;
+  Buffer: String;
+begin
+  Msg := RegisterExitMessage('ControllerForwardingTool.ExitForSetup');
+  if Msg = 0 then Exit;
+  Window := 0;
+  while True do
+  begin
+    Window := FindClientWindow(0, Window, 0, '手柄转发工具');
+    if Window = 0 then Exit;
+    if WindowProcess(Window, PID) = 0 then Continue;
+    Process := OpenProcess($101000, False, PID); { SYNCHRONIZE | QUERY_LIMITED_INFORMATION }
+    if Process = 0 then Continue;
+    try
+      Size := 32768;
+      SetLength(Buffer, Size);
+      if not ProcessPath(Process, 0, Buffer, Size) then Continue;
+      if CompareText(Copy(Buffer, 1, Size), Path) <> 0 then Continue;
+      if not WizardSilent then
+        if MsgBox(FmtMessage(CustomMessage('CloseClient'), [Path]), mbConfirmation,
+          MB_YESNO) <> IDYES then Exit;
+      if (WindowProcess(Window, Owner) = 0) or (Owner <> PID) then Exit;
+      if SendExitMessage(Window, Msg, 0, 0, 2, 2000, Reply) = 0 then Exit;
+      if Reply = 1 then
+      begin
+        Log(Format('Requested graceful shutdown of PID %d.', [PID]));
+        WaitForExit(Process, 30000);
+        Exit;
+      end;
+
+      { Older builds may hide on WM_CLOSE. Never force a silent shutdown or
+        leave an active VIIPER backend without its controlling application. }
+      if (WindowProcess(Window, Owner) = 0) or (Owner <> PID) then Exit;
+      if SendExitMessage(Window, $0010, 0, 0, 2, 2000, Reply) = 0 then Exit;
+      if (WaitForExit(Process, 5000) <> 258) or WizardSilent or
+         HasParameter('/NOFORCECLOSEAPPLICATIONS') or
+         ImageLocked(ExpandConstant('{app}\drivers\viiper\viiper-haptic.exe')) then Exit;
+      if MsgBox(FmtMessage(CustomMessage('LegacyExit'), [Path]), mbConfirmation,
+         MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
+      if ImageLocked(ExpandConstant('{app}\drivers\viiper\viiper-haptic.exe')) then Exit;
+      ForceHandle := OpenProcess(1, False, PID);
+      if ForceHandle <> 0 then
+      begin
+        if TerminateProcess(ForceHandle, 1) then WaitForExit(Process, 5000);
+        CloseProbeFile(ForceHandle);
+      end;
+      Exit;
+    finally
+      CloseProbeFile(Process);
+    end;
+  end;
+end;
 
 function CreateProbeDirectories(const Directory: String; Created: TStringList): Boolean;
 var
@@ -278,6 +496,13 @@ end;
 function InstallDirectoryError(const Directory: String): String;
 begin
   Result := '';
+  if (MaintenanceAction <> '') and
+     (CompareText(RemoveBackslashUnlessRoot(ExpandFileName(InstalledDirectory)),
+       RemoveBackslashUnlessRoot(ExpandFileName(Directory))) <> 0) then
+  begin
+    Result := FmtMessage(CustomMessage('KeepDirectory'), [InstalledDirectory]);
+    Exit;
+  end;
   if CanWriteInstallDirectory(Directory) then Exit;
   Result := FmtMessage(CustomMessage('InstallDirNotWritable'), [Directory]);
   if not IsAdminInstallMode then
@@ -305,8 +530,14 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Path: String;
 begin
   { Recheck immediately before installing, including silent/skipped-page installs. }
   Result := InstallDirectoryError(WizardDirValue);
   if Result = '' then Result := AdditionalTasksError;
+  if Result <> '' then Exit;
+  Path := ExpandConstant('{app}\{#MyAppExeName}');
+  if ImageLocked(Path) and not HasParameter('/NOCLOSEAPPLICATIONS') then
+    CloseInstalledClient(Path);
+  Result := LockedFileError;
 end;

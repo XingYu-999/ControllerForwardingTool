@@ -12,7 +12,7 @@ public partial class MainViewModel
 
     private void UpdateOverview()
     {
-        OverviewHeading = IsServerRunning ? output.Live ? "输入正在转发" : "虚拟输出已启动，等待输入"
+        OverviewHeading = IsServerRunning ? !output.HostOnline ? "USB/IP 接收端未连接" : output.Live ? "输入正在转发" : "虚拟输出已启动，等待输入"
             : IsDriverReady ? "运行环境就绪，选择你的输出身份" : "先准备 USB/IP 驱动";
         OverviewHint = IsServerRunning ? "在手柄测试中选择 Windows 输入，检查按键、摇杆和扳机，再进入游戏。"
             : IsDriverReady ? "在虚拟手柄页选择键鼠或实体手柄输入，再选择 Nintendo、Xbox 或 PlayStation 输出身份。"

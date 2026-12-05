@@ -33,12 +33,13 @@ public sealed record Ns2ButtonMapping
             byte level = 0;
             if (Target(ControllerButtons.ZL) == trigger) level = state.LeftTriggerValue;
             if (Target(ControllerButtons.ZR) == trigger) level = Math.Max(level, state.RightTriggerValue);
-            if (Bindings.Any(x => x.Key is not (ControllerButtons.ZL or ControllerButtons.ZR) &&
-                                  x.Value == trigger && (state.Buttons & x.Key) != 0)) level = 255;
+            foreach (var rule in Bindings)
+                if (rule.Key is not (ControllerButtons.ZL or ControllerButtons.ZR) &&
+                    rule.Value == trigger && (state.Buttons & rule.Key) != 0) return 255;
             return level;
         }
-        return state with { Buttons = buttons,
-            AnalogLeftTrigger = Trigger(ControllerButtons.ZL),
-            AnalogRightTrigger = Trigger(ControllerButtons.ZR) };
+        byte? left = Trigger(ControllerButtons.ZL), right = Trigger(ControllerButtons.ZR);
+        return state.Buttons == buttons && left == state.AnalogLeftTrigger && right == state.AnalogRightTrigger
+            ? state : state with { Buttons = buttons, AnalogLeftTrigger = left, AnalogRightTrigger = right };
     }
 }

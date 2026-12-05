@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using ControllerForwardingTool.ViewModels;
 using ControllerForwardingTool.Core;
 
@@ -11,11 +12,28 @@ namespace ControllerForwardingTool.Views;
 
 public partial class MainWindow : Window
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessage(string name);
+
+    private static readonly uint SetupExitMessage = OperatingSystem.IsWindows()
+        ? RegisterWindowMessage("ControllerForwardingTool.ExitForSetup") : 0;
+
+    private nint HandleSetupExit(nint hwnd, uint message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message != SetupExitMessage) return 0;
+        handled = true;
+        // WM_CLOSE may only hide the window. Use the tray's full shutdown path.
+        Dispatcher.UIThread.Post(() => { _ = ExitApplicationAsync(); });
+        return 1;
+    }
+
     public MainWindow() : this(new WindowPlacementStore()) { }
 
     internal MainWindow(WindowPlacementStore placementStore)
     {
         InitializeComponent();
+        if (SetupExitMessage != 0)
+            Win32Properties.AddWndProcHookCallback(this, HandleSetupExit);
         // Captured test input belongs to the virtual controller. Space/Enter, mouse buttons,
         // and Tab must not activate or move focus through the application's controls.
         AddHandler(KeyDownEvent, (_, e) =>

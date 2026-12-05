@@ -1,6 +1,6 @@
 # 构建、发布与验证
 
-适用版本：**1.0.1**；核对日期：2026-09-27。以下命令从仓库根目录运行。主解决方案是 `ControllerForwardingTool.slnx`，仅包含桌面应用；`tools/` 中的检查项目需单独执行。
+当前版本为 **1.0.2**。以下命令从仓库根目录运行。主解决方案是 `ControllerForwardingTool.slnx`，仅包含桌面应用；`tools/` 中的检查项目需单独执行。
 
 ## 1. 构建环境
 
@@ -59,7 +59,7 @@ dotnet publish ControllerForwardingTool/ControllerForwardingTool.csproj -c Relea
 
 ```powershell
 # 同时生成运行 ZIP 与第三方源码 ZIP；标签不能复用
-./tools/package-release.ps1 -Version 1.0.1-local -SelfContained
+./tools/package-release.ps1 -Version 1.0.2-local -SelfContained
 ```
 
 [package-release.ps1](../tools/package-release.ps1) 的产物：
@@ -71,7 +71,7 @@ dotnet publish ControllerForwardingTool/ControllerForwardingTool.csproj -c Relea
 | `artifacts/ControllerForwardingTool-win-x64-<标签>.zip` | 运行包 |
 | `artifacts/ControllerForwardingTool-third-party-sources-<标签>.zip` | 第三方源码、构建脚本和许可证包，不是本项目完整源码快照 |
 
-任一目标已存在时脚本拒绝覆盖，使用新标签重试。`-Version` 只是文件/目录标签，不改变 csproj 中的 `1.0.1`。关于页读取程序集三段版本 `1.0.1`，安装器默认读取 EXE 四段文件版本 `1.0.1.0`。省略 `-SelfContained` 生成框架依赖包。脚本最后输出两个 ZIP 的 SHA-256。
+任一目标已存在时脚本拒绝覆盖，使用新标签重试。`-Version` 只是文件/目录标签，不改变 csproj 中的 `1.0.2`。关于页读取程序集三段版本 `1.0.2`，安装器默认读取 EXE 四段文件版本 `1.0.2.0`。省略 `-SelfContained` 生成框架依赖包。脚本最后输出两个 ZIP 的 SHA-256。
 
 发布保留 `LICENSE`、`THIRD_PARTY_NOTICES.md`、本机 DLL、`licenses`、VIIPER 和 USB/IP 安装器。运行目录不包含开发 docs、README、PDB 和第三方源码压缩包；源码通过配套 ZIP 提供。直接 `dotnet publish` 不会清理旧文件，使用空目录，避免遗留历史 EXE 或文档。
 
@@ -90,9 +90,14 @@ dotnet publish ControllerForwardingTool/ControllerForwardingTool.csproj -c Relea
 7. NS2 USB 状态读取、手动注册、拔线回连和删除再注册；接口占用提示与释放后重试。
 8. 键鼠 F8 / Esc、失焦释放、测试页实际回读、多源按钮释放与扳机行程、混合输入体感来源及实体断线整体归零。
 
-本次 1.0.1 版本与文档同步不包含重新安装驱动、写入手柄注册或真实游戏兼容性验收。验证结果应注明实际执行的命令和限制，保留历史观察的原始上下文。
+## 5. 1.0.2 发布检查（2026-12-05）
 
-## 5. 1.0.1 本次核对结果（2026-09-27）
+- 使用 .NET SDK 10.0.404 运行 `tools/package-release.ps1 -Version 1.0.2 -SelfContained`，用 Inno Setup 6 编译安装器。应用显示 1.0.2，主程序与安装器的文件版本均为 1.0.2.0。发布文件及其 SHA-256 清单归入 `artifacts/1.0.2/`。
+- Release 模式下通过 471 项协议与输入检查，包括五种输出的本机回环测试。另通过托盘、映射界面、配置路径、单实例与窗口恢复检查。图文指南使用界面组件和示例数据。
+- 在临时目录按当前用户范围测试全新安装、从 1.0.1.0 升级、同版本补回缺失的 SDL3.dll 和卸载。升级后立即修复曾提示文件占用，稍后通过维护入口重试成功。三次安装结果的 243 个运行文件与发布目录逐项校验一致。便携包与配套源码包也已核对。
+- 安装器未进行代码签名。本轮未安装系统驱动或进行实体手柄与游戏验收。
+
+## 6. 1.0.1 历史核对结果（2026-09-27）
 
 - `dotnet build ControllerForwardingTool.slnx -c Release --no-restore`：通过，0 警告、0 错误，包含 1.0.1 更新日志页 XAML 编译。
 - `dotnet run --project tools/ControllerProtocolChecks -c Release --no-restore`：419 项协议、反馈、USB 注册 / 恢复、键鼠、映射与报告率检查通过。

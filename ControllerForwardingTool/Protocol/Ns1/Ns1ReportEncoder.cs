@@ -52,11 +52,11 @@ public sealed class Ns1ReportEncoder
             (short)Math.Clamp(Math.Round(value), short.MinValue, short.MaxValue));
 
     private static byte BuildGroup(ControllerButtons buttons,
-        params (ControllerButtons Button, byte Mask)[] entries)
+        params ReadOnlySpan<(ControllerButtons Button, int Mask)> entries)
     {
         byte result = 0;
         foreach (var (button, mask) in entries)
-            if ((buttons & button) != 0) result |= mask;
+            if ((buttons & button) != 0) result |= (byte)mask;
         return result;
     }
 

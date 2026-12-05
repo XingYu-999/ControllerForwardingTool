@@ -74,6 +74,11 @@ public partial class MainViewModel
         var allowed = devices.Where(inputGuard.Allows).ToList();
         // Retain a disconnected running source in the selector. Never silently fall back to another pad.
         var selected = SelectedBridgeGamepad;
+        if (selected is not null && allowed.All(d => d.Id != selected.Id))
+        {
+            var matches = allowed.Where(d => BridgeInputGuard.SameDevice(selected, d)).Take(2).ToArray();
+            if (matches.Length == 1) selected = matches[0];
+        }
         if (!CanEditMode && selected is not null && allowed.All(d=>d.Id != selected.Id)) allowed.Insert(0,selected);
         if (!BridgeInputDevices.SequenceEqual(allowed))
         {
@@ -89,13 +94,19 @@ public partial class MainViewModel
     }
     private void OnBridgeRumble(Pro2OutputPacket packet)
     {
+        if (packet.Source is "session-stop" or "session-lost")
+        {
+            gamepads.ClearFeedback();
+            transport.QueueRumble(packet);
+            return;
+        }
         var target = Volatile.Read(ref feedbackTarget);
         if (target.Kind == BridgeInputKind.Ns2Ble)
         {
             var usb = Volatile.Read(ref ns2UsbFeedbackDevice);
-            if (usb is not null && gamepads.Read(usb) is not null) gamepads.QueueFeedback(usb, WindowsRumble.FromPacket(packet, output.Options.RumbleGain));
+            if (usb is not null && gamepads.Read(usb) is not null) gamepads.QueueFeedback(usb, packet, output.Options.RumbleGain);
             else transport.QueueRumble(packet);
         }
-        else if (target.Kind == BridgeInputKind.WindowsGamepad && target.Device is { } pad) gamepads.QueueFeedback(pad,WindowsRumble.FromPacket(packet,output.Options.RumbleGain));
+        else if (target.Kind == BridgeInputKind.WindowsGamepad && target.Device is { } pad) gamepads.QueueFeedback(pad, packet, output.Options.RumbleGain);
     }
 }

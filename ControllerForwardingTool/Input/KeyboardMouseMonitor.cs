@@ -80,7 +80,7 @@ public sealed class KeyboardMouseMonitor : IDisposable
         captured = false;
         ignoredUntilRelease.Clear();
         Volatile.Write(ref pressedKeys, new HashSet<int>());
-        Publish(ControllerState.Neutral(DateTimeOffset.Now));
+        Publish(ControllerState.Neutral(DateTimeOffset.MinValue));
     }
     internal void Tick()
     {
@@ -89,19 +89,14 @@ public sealed class KeyboardMouseMonitor : IDisposable
             if (!enabled || disposed) return;
             bool f8 = Down(0x77);
             bool release = ReleaseKeyDown();
-            if (release || captured && platform.Foreground != foreground) Release();
-            else if (f8 && !f8Down)
+            if (captured && (release || platform.Foreground != foreground)) Release();
+            else if (!release && f8 && !f8Down)
             {
                 if (captured) Release();
                 else TryCapture(ignoreHeldKeys: false);
             }
             f8Down = f8;
-            if (!captured)
-            {
-                Volatile.Write(ref pressedKeys, new HashSet<int>());
-                Publish(ControllerState.Neutral(DateTimeOffset.Now));
-                return;
-            }
+            if (!captured) return;
             if (!platform.TryGetCursor(out var cursor) || !platform.SetCursor(anchor.X, anchor.Y)) { Release(); return; }
             long now = Stopwatch.GetTimestamp();
             double seconds = (now - previous) / (double)Stopwatch.Frequency;

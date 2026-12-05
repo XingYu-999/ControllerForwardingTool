@@ -24,8 +24,9 @@ public sealed record ControllerState(
     // Null preserves native NS2 digital trigger behavior; SDL sources retain 0..255 travel.
     public byte? AnalogLeftTrigger { get; init; }
     public byte? AnalogRightTrigger { get; init; }
-    public byte LeftTriggerValue => AnalogLeftTrigger ?? (Buttons.HasFlag(ControllerButtons.ZL) ? (byte)255 : (byte)0);
-    public byte RightTriggerValue => AnalogRightTrigger ?? (Buttons.HasFlag(ControllerButtons.ZR) ? (byte)255 : (byte)0);
+    internal bool ResetButtonHistory { get; init; }
+    public byte LeftTriggerValue => AnalogLeftTrigger ?? ((Buttons & ControllerButtons.ZL) != 0 ? (byte)255 : (byte)0);
+    public byte RightTriggerValue => AnalogRightTrigger ?? ((Buttons & ControllerButtons.ZR) != 0 ? (byte)255 : (byte)0);
     public static ControllerState Neutral(DateTimeOffset at) =>
         new(ControllerButtons.None, 2048, 2048, 2048, 2048,
             0, 0, 0, 0, 0, 0, 0, at);

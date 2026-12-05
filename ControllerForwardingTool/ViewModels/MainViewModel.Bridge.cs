@@ -128,7 +128,6 @@ public partial class MainViewModel
         InvertPitch = route.InvertPitch; InvertYaw = route.InvertYaw; InvertRoll = route.InvertRoll;
         UseStickCalibration = route.UseStickCalibration;
         OutputDeadzone = route.StickDeadzone * 100; OutputDeadzoneMode = DeadzoneModes[route.RadialDeadzone ? 0 : 1];
-        SelectAvailableInput(route.InputKind);
         SelectedMouseMode = MouseModes[route.MouseMode == MouseEmulationMode.Gyroscope ? 1 : 0];
         SelectedGyroSource = GyroSources[(int)route.GyroSource];
         KeyboardMouseSupplementEnabled = route.KeyboardMouseSupplementEnabled;
@@ -147,6 +146,7 @@ public partial class MainViewModel
             var next = bridgeOptions.SaveRoute(EditedOutputMode, CaptureRouteDraft());
             if (save is null) next.Save(); else save(next);
             bridgeOptions = next; output.Options = next; transport.RumbleGain = next.RumbleGain;
+            gamepads.UpdateFeedbackGain(next.RumbleGain);
             HasMappingChanges = false;
             ButtonMappingStatus = $"{RouteConfigurationTitle}：映射已保存，输出运行时下一帧生效。";
             ConfigurationResult = $"{RouteConfigurationTitle}已保存 · 按键映射、振动、频率、摇杆及体感参数仅用于此线路";
@@ -216,7 +216,8 @@ public partial class MainViewModel
         UpdateOverview();
         BridgeRateText = $"{(output.Sent - outputBaseline) / Math.Max(1, (now - diagnosticAt).TotalSeconds):F1} Hz";
         outputBaseline = output.Sent; diagnosticAt = now;
-        BridgeLinkText = !IsServerRunning ? "OFFLINE · 虚拟输出未启动" : output.Live ? "LIVE · 输入正在转发" : "NEUTRAL · 等待输入 / 已安全归零";
+        BridgeLinkText = !IsServerRunning ? "OFFLINE · 虚拟输出未启动" : !output.HostOnline ? "OFFLINE · 接收端未连接"
+            : output.Live ? "LIVE · 输入正在转发" : "NEUTRAL · 等待输入 / 已安全归零";
         BridgeAddressText = output.Endpoints;
         BridgeCountsText = $"发送 {output.Sent:N0} · 主机反馈 {output.FeedbackCount:N0}";
         BridgeFeedbackText = output.FeedbackState;

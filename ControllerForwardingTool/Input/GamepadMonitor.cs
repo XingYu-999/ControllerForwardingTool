@@ -22,11 +22,24 @@ public sealed class GamepadMonitor : IAsyncDisposable
     private int refreshRequested;
     private int ns2RetryRequested;
     private GyroOptions motionOptions = new();
-    private sealed record Feedback(GamepadDevice Device, RumbleSettings Settings);
+    private sealed record Feedback(GamepadDevice Device, VirtualDevice.Pro2OutputPacket Packet, RumbleSettings Settings, double ExpiresAt);
     private Feedback? feedback;
     private string feedbackStatus = "等待游戏震动反馈";
     public string FeedbackStatus => Volatile.Read(ref feedbackStatus);
-    public void QueueFeedback(GamepadDevice device, RumbleSettings settings) { Volatile.Write(ref feedback,new(device,settings)); wake.Set(); }
+    public void QueueFeedback(GamepadDevice device, VirtualDevice.Pro2OutputPacket packet, double gain)
+    {
+        if (!packet.Active || gain == 0) { ClearFeedback(); return; }
+        double seconds = packet.PlaybackDuration?.TotalSeconds ?? (packet.SustainUntilStopped ? double.PositiveInfinity : .5);
+        Volatile.Write(ref feedback, new(device, packet, WindowsRumble.FromPacket(packet, gain), GyroCalibration.Now + seconds));
+        wake.Set();
+    }
+    internal void UpdateFeedbackGain(double gain)
+    {
+        if (Volatile.Read(ref feedback) is not { } current) return;
+        Interlocked.CompareExchange(ref feedback,
+            current with { Settings = WindowsRumble.FromPacket(current.Packet, gain) }, current);
+        wake.Set();
+    }
     public void ClearFeedback() { Volatile.Write(ref feedback,null); wake.Set(); }
     public GamepadMonitor()
     {
@@ -112,6 +125,11 @@ public sealed class GamepadMonitor : IAsyncDisposable
                 Dictionary<uint, GamepadSnapshot> inputs = [];
                 foreach (var device in devices) if (service.Read(device) is { } input) inputs[device.Id] = input;
                 var desiredFeedback = Volatile.Read(ref feedback);
+                if (desiredFeedback is not null && (GyroCalibration.Now >= desiredFeedback.ExpiresAt || !inputs.ContainsKey(desiredFeedback.Device.Id)))
+                {
+                    Interlocked.CompareExchange(ref feedback, null, desiredFeedback);
+                    desiredFeedback = null;
+                }
                 if (desiredFeedback != appliedFeedback || GyroCalibration.Now >= nextRumble)
                 {
                     if (appliedFeedback is { } old && (desiredFeedback is null || old.Device.Id != desiredFeedback.Device.Id || !inputs.ContainsKey(old.Device.Id)))

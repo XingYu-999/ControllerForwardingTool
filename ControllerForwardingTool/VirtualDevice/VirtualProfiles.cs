@@ -18,7 +18,8 @@ public sealed record VirtualProfile(VirtualControllerMode Mode, string Name, str
         new(VirtualControllerMode.DualSenseEdge, "PS5 EDGE", "dualsenseedge", 0x054c, 0x0df2, 33, 6, "dualsense-edge", "#8355B5", "DualSense Edge · 背键 / 普通震动"),
         new(VirtualControllerMode.Ns1Pro, "NS1 PRO", "ns1pro", 0x057e, 0x2009, 64, 0, "switch-pro", "#0D9488", "Switch Pro · 按键 / 摇杆 / 体感 / 震动转码")
     ];
-    public static VirtualProfile Get(VirtualControllerMode mode) => All.First(p => p.Mode == mode);
+    private static readonly Dictionary<VirtualControllerMode, VirtualProfile> Profiles = All.ToDictionary(p => p.Mode);
+    public static VirtualProfile Get(VirtualControllerMode mode) => Profiles[mode];
     public bool Matches(ViiperDevice device) => device.Type == DeviceType && ParseId(device.Vid) == Vendor && ParseId(device.Pid) == Product;
     private static ushort ParseId(string value) => ushort.TryParse(value.Replace("0x", "", StringComparison.OrdinalIgnoreCase),
         NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var id) ? id : (ushort)0;

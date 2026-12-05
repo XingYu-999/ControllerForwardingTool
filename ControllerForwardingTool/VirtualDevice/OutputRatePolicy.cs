@@ -12,6 +12,16 @@ public static class OutputRatePolicy
 internal sealed class OutputWakeSignal
 {
     private readonly SemaphoreSlim changed = new(0, 1);
-    public void Signal() { try { changed.Release(); } catch (SemaphoreFullException) { } }
+    private readonly Lock signalGate = new();
+
+    public void Signal()
+    {
+        lock (signalGate)
+        {
+            if (changed.CurrentCount == 0)
+                changed.Release();
+        }
+    }
+
     public Task<bool> WaitAsync(TimeSpan timeout, CancellationToken token) => changed.WaitAsync(timeout, token);
 }

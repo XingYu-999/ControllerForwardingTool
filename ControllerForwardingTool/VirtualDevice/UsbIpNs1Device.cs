@@ -21,6 +21,16 @@ public sealed class UsbIpNs1Device
     private byte playerLights;
     private long lastPublish = Environment.TickCount64;
     private long revision, readRevision = -1, lastInputRead;
+    private readonly ButtonHistory buttons = new();
+    // Accessed only by the serialized IN consumer and after it has finished.
+    private HighResolutionPeriodicTimer? clock;
+    private int clockHz;
+    internal void EndInput()
+    {
+        clock?.Dispose();
+        clock = null;
+        clockHz = 0;
+    }
     private readonly OutputWakeSignal inputChanged = new();
     public void NotifySettingsChanged() => inputChanged.Signal();
 
@@ -39,7 +49,13 @@ public sealed class UsbIpNs1Device
 
     public void Publish(ControllerState state)
     {
-        lock (gate) { currentState = state; lastPublish = Environment.TickCount64; revision++; }
+        lock (gate)
+        {
+            buttons.Observe(state);
+            currentState = state;
+            lastPublish = Environment.TickCount64;
+            revision++;
+        }
         inputChanged.Signal();
     }
 
@@ -51,16 +67,18 @@ public sealed class UsbIpNs1Device
         {
             token.ThrowIfCancellationRequested();
             int hz = OutputRatePolicy.Resolve(pushHz(), VirtualControllerMode.Ns1Pro);
+            if (clockHz != hz) EndInput();
             lock (gate)
             {
                 if (pendingReplies.Count > 0) return ReadInput(maximumLength);
-                if (hz == 0 && (revision != readRevision || Environment.TickCount64 - lastPublish >= 250 && Environment.TickCount64 - lastInputRead >= 100))
+                if (hz == 0 && (buttons.Pending || revision != readRevision || Environment.TickCount64 - lastPublish >= 250 && Environment.TickCount64 - lastInputRead >= 100))
                 { readRevision = revision; lastInputRead = Environment.TickCount64; return ReadInput(maximumLength); }
             }
             if (hz > 0)
             {
                 // Native high-resolution wait avoids Task.Delay(8)'s coarse timer rounding.
-                using var clock = new HighResolutionPeriodicTimer(TimeSpan.FromSeconds(1.0 / hz));
+                clock ??= new HighResolutionPeriodicTimer(TimeSpan.FromSeconds(1.0 / hz));
+                clockHz = hz;
                 clock.WaitForNextTick(token);
                 return ReadInput(maximumLength);
             }
@@ -72,15 +90,21 @@ public sealed class UsbIpNs1Device
         }
     }
 
-    public byte[] ReadInput(int maximumLength)
+    public byte[] ReadInput(int maximumLength) => ReadInput(maximumLength, true);
+
+    private byte[] ReadInput(int maximumLength, bool consume)
     {
         if (maximumLength <= 0) return [];
         lock (gate)
         {
             if (Environment.TickCount64 - lastPublish >= 250)
+            {
+                buttons.Clear();
                 currentState = ControllerState.Neutral(DateTimeOffset.Now);
-            byte[] report = pendingReplies.Count > 0 ? pendingReplies.Dequeue() : encoder.Encode(currentState, imuEnabled);
-            return report.AsSpan(0, Math.Min(maximumLength, report.Length)).ToArray();
+            }
+            byte[] report = consume && pendingReplies.Count > 0 ? pendingReplies.Dequeue() :
+                encoder.Encode(consume ? buttons.Take(currentState) : currentState, imuEnabled);
+            return maximumLength >= report.Length ? report : report.AsSpan(0, maximumLength).ToArray();
         }
     }
 
@@ -119,7 +143,7 @@ public sealed class UsbIpNs1Device
         {
             switch (request)
             {
-                case 0x01: response = ReadInput(requested); break; // GET_REPORT
+                case 0x01: response = ReadInput(requested, false); break; // GET_REPORT does not drain interrupt IN
                 case 0x02: response = [idle]; break; // GET_IDLE
                 case 0x09: // SET_REPORT
                     byte reportId = (byte)value;
@@ -162,7 +186,11 @@ public sealed class UsbIpNs1Device
 
     public void ResetSession()
     {
-        lock (gate) { pendingReplies.Clear(); configuration = 0; idle = 0; playerLights = 0; imuEnabled = false; readRevision = -1; }
+        lock (gate)
+        {
+            pendingReplies.Clear(); buttons.Clear(); buttons.Observe(currentState);
+            configuration = 0; idle = 0; playerLights = 0; imuEnabled = false; readRevision = -1;
+        }
     }
 
     private static byte[] MakeUsbReply(byte command)

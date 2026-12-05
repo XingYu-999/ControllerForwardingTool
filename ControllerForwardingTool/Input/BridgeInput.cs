@@ -53,8 +53,10 @@ public sealed class ControllerInputBridge(Action<ControllerState> publish, Func<
     private bool usbLive;
     private ControllerState physical = ControllerState.Neutral(DateTimeOffset.MinValue);
     private ControllerState physicalSource = ControllerState.Neutral(DateTimeOffset.MinValue);
-    private ControllerState supplement = ControllerState.Neutral(DateTimeOffset.MinValue);
-    private IReadOnlySet<int> supplementKeys = new HashSet<int>();
+    private static readonly ControllerState Empty = ControllerState.Neutral(DateTimeOffset.MinValue);
+    private static readonly IReadOnlySet<int> NoKeys = System.Collections.Frozen.FrozenSet<int>.Empty;
+    private ControllerState supplement = Empty;
+    private IReadOnlySet<int> supplementKeys = NoKeys;
     private bool physicalHasMotion;
     public void SelectNs2Usb(GamepadDevice? pad)
     {
@@ -119,10 +121,11 @@ public sealed class ControllerInputBridge(Action<ControllerState> publish, Func<
     {
         lock (gate)
         {
-            if (kind == BridgeInputKind.KeyboardMouse) return;
+            if (kind == BridgeInputKind.KeyboardMouse || !options().KeyboardMouseSupplementEnabled) return;
+            if (state.ReceivedAt == DateTimeOffset.MinValue) { ClearSupplement(); return; }
             // A keyboard timer must not keep a disconnected or stale physical controller alive.
             if (!Fresh(physical, DateTimeOffset.Now)) { ResetPhysical(); return; }
-            supplement = state; supplementKeys = new HashSet<int>(keys);
+            supplement = state; supplementKeys = keys.Count == 0 ? NoKeys : new HashSet<int>(keys);
             PublishCombined();
         }
     }
@@ -130,8 +133,8 @@ public sealed class ControllerInputBridge(Action<ControllerState> publish, Func<
         state.ReceivedAt <= now && now - state.ReceivedAt < TimeSpan.FromMilliseconds(250);
     private void ResetPhysical()
     {
-        physical = physicalSource = supplement = ControllerState.Neutral(DateTimeOffset.MinValue);
-        supplementKeys = new HashSet<int>(); physicalHasMotion = false;
+        physical = physicalSource = supplement = Empty;
+        supplementKeys = NoKeys; physicalHasMotion = false;
         Emit(physical);
     }
     private void PublishPhysical(ControllerState mapped, ControllerState raw, bool hasMotion)
@@ -139,19 +142,24 @@ public sealed class ControllerInputBridge(Action<ControllerState> publish, Func<
         physical = mapped; physicalSource = raw; physicalHasMotion = hasMotion;
         PublishCombined();
     }
-    private void PublishCombined()
+    private void PublishCombined(bool reset = false)
     {
         var config = options();
-        if (!config.KeyboardMouseSupplementEnabled) ClearSupplementState();
+        if (!config.KeyboardMouseSupplementEnabled)
+        {
+            ClearSupplementState();
+            Emit(reset ? physical with { ResetButtonHistory = true } : physical, physicalSource);
+            return;
+        }
         bool fresh = Fresh(supplement, DateTimeOffset.Now);
-        var merged = HybridInputMapper.Merge(physical, fresh ? supplement : ControllerState.Neutral(DateTimeOffset.MinValue),
-            fresh ? supplementKeys : new HashSet<int>(), config, physicalHasMotion);
-        Emit(merged, physicalSource);
+        var merged = HybridInputMapper.Merge(physical, fresh ? supplement : Empty,
+            fresh ? supplementKeys : NoKeys, config, physicalHasMotion);
+        Emit(reset ? merged with { ResetButtonHistory = true } : merged, physicalSource);
     }
     private void ClearSupplementState()
     {
-        supplement = ControllerState.Neutral(DateTimeOffset.MinValue);
-        supplementKeys = new HashSet<int>();
+        supplement = Empty;
+        supplementKeys = NoKeys;
     }
     public void ClearSupplement()
     {
@@ -159,7 +167,7 @@ public sealed class ControllerInputBridge(Action<ControllerState> publish, Func<
         {
             ClearSupplementState();
             if (kind == BridgeInputKind.KeyboardMouse) return;
-            if (Fresh(physical, DateTimeOffset.Now)) PublishCombined(); else ResetPhysical();
+            if (Fresh(physical, DateTimeOffset.Now)) PublishCombined(reset: true); else ResetPhysical();
         }
     }
     private void Emit(ControllerState state, ControllerState? source = null)
@@ -170,19 +178,51 @@ public sealed class ControllerInputBridge(Action<ControllerState> publish, Func<
 /// and matching devices first enumerated during our virtual attachment. Device IDs are session-local.</summary>
 public sealed class BridgeInputGuard
 {
-    private readonly HashSet<uint> beforeAttach = [], owned = [];
+    private GamepadDevice[] physical = [];
+    private readonly HashSet<uint> owned = [];
+    private readonly HashSet<string> virtualPaths = new(StringComparer.OrdinalIgnoreCase);
     private VirtualProfile? attaching;
+    private long until;
     public void Begin(IEnumerable<GamepadDevice> devices, VirtualControllerMode mode)
-    { beforeAttach.Clear(); beforeAttach.UnionWith(devices.Select(d=>d.Id)); attaching = VirtualProfile.Get(mode); }
+    {
+        physical = devices.Where(d => !IsOwned(d)).ToArray();
+        attaching = VirtualProfile.Get(mode);
+        until = Environment.TickCount64 + 5000;
+    }
+    public void Attached() => until = Environment.TickCount64 + 5000;
+    public static bool SameDevice(GamepadDevice a, GamepadDevice b)
+    {
+        if (a.Vendor != b.Vendor || a.Product != b.Product) return false;
+        if (!string.IsNullOrWhiteSpace(a.Serial) && !string.IsNullOrWhiteSpace(b.Serial))
+            return string.Equals(a.Serial, b.Serial, StringComparison.OrdinalIgnoreCase);
+        return HasStablePath(a) && string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // XInput slot numbers and generic backend names are not stable physical identities.
+    private static bool HasStablePath(GamepadDevice d) => d.Path.Contains('#');
+    private static bool Marked(GamepadDevice d) => d.Serial.StartsWith("NS2PROWIN11-", StringComparison.OrdinalIgnoreCase);
     public void Observe(IEnumerable<GamepadDevice> devices)
     {
-        foreach (var d in devices)
-            if (d.Serial.StartsWith("NS2PROWIN11-",StringComparison.OrdinalIgnoreCase) ||
-                attaching is { } p && !beforeAttach.Contains(d.Id) && d.Vendor == p.Vendor && d.Product == p.Product)
+        var current = devices as IReadOnlyList<GamepadDevice> ?? devices.ToArray();
+        owned.IntersectWith(current.Select(d => d.Id));
+        bool Matches(GamepadDevice d) => attaching is { } p && d.Vendor == p.Vendor && d.Product == p.Product;
+        foreach (var d in current)
+            if (Marked(d) || HasStablePath(d) && virtualPaths.Contains(d.Path))
                 owned.Add(d.Id);
+        if (attaching is null || Environment.TickCount64 > until) return;
+        var found = current.FirstOrDefault(d => Matches(d) && IsOwned(d));
+        if (found is null)
+        {
+            var candidates = current.Where(d => Matches(d) &&
+                !physical.Any(p => p.Id == d.Id || SameDevice(p, d))).Take(2).ToArray();
+            if (candidates.Length != 1) return;
+            found = candidates[0];
+            owned.Add(found.Id);
+        }
+        if (HasStablePath(found)) virtualPaths.Add(found.Path);
+        attaching = null;
     }
-    public void End() => attaching = null;
-    public bool IsOwned(GamepadDevice device) => owned.Contains(device.Id) || device.Serial.StartsWith("NS2PROWIN11-", StringComparison.OrdinalIgnoreCase);
-    public bool Allows(GamepadDevice device) => device.Standard && !owned.Contains(device.Id) &&
-        !device.Serial.StartsWith("NS2PROWIN11-",StringComparison.OrdinalIgnoreCase);
+    public void End() { attaching = null; physical = []; virtualPaths.Clear(); }
+    public bool IsOwned(GamepadDevice device) => owned.Contains(device.Id) || Marked(device);
+    public bool Allows(GamepadDevice device) => device.Standard && !IsOwned(device);
 }

@@ -7,6 +7,7 @@ namespace ControllerForwardingTool.Input;
 public sealed record GamepadDevice(uint Id, string Name, ushort Vendor, ushort Product, bool Standard, ControllerLayout Layout = ControllerLayout.Generic)
 {
     public string Serial { get; init; } = "";
+    public string Path { get; init; } = "";
     public bool Nintendo => Layout.IsNintendo();
     public override string ToString() => $"{Name} · {Vendor:X4}:{Product:X4}";
 }
@@ -88,7 +89,8 @@ public sealed class SdlGamepadService : IDisposable
                 ushort vendor = Native.SDL_GetJoystickVendor(h.Joystick), product = Native.SDL_GetJoystickProduct(h.Joystick);
                 result.Add(new(id, Marshal.PtrToStringUTF8(Native.SDL_GetJoystickName(h.Joystick)) ?? "USB/HID 手柄",
                     vendor, product, h.Pad != IntPtr.Zero, ControllerLayouts.Identify(vendor, product, h.Pad == IntPtr.Zero ? 0 : Native.SDL_GetGamepadType(h.Pad)))
-                    { Serial = Marshal.PtrToStringUTF8(Native.SDL_GetJoystickSerial(h.Joystick)) ?? "" });
+                    { Serial = Marshal.PtrToStringUTF8(Native.SDL_GetJoystickSerial(h.Joystick)) ?? "",
+                      Path = Marshal.PtrToStringUTF8(Native.SDL_GetJoystickPath(h.Joystick)) ?? "" });
             }
         }
         finally { Native.SDL_free(list); }
@@ -296,6 +298,7 @@ public sealed class SdlGamepadService : IDisposable
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void SDL_CloseJoystick(IntPtr joystick);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr SDL_GetJoystickName(IntPtr joystick);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr SDL_GetJoystickSerial(IntPtr joystick);
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr SDL_GetJoystickPath(IntPtr joystick);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern ushort SDL_GetJoystickVendor(IntPtr joystick);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern ushort SDL_GetJoystickProduct(IntPtr joystick);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_JoystickConnected(IntPtr joystick);

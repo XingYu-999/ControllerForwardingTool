@@ -12,13 +12,18 @@ public sealed class Fd2Decoder
     public bool TryDecode(ReadOnlySpan<byte> payload, DateTimeOffset receivedAt,
         out ControllerState state)
     {
-        state = ControllerState.Neutral(receivedAt);
         if (payload.Length < 60)
+        {
+            state = ControllerState.Neutral(receivedAt);
             return false;
+        }
 
         uint raw = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(4, 4));
         if ((raw & InvalidButtonMask) != 0)
+        {
+            state = ControllerState.Neutral(receivedAt);
             return false;
+        }
 
         ControllerButtons buttons = ControllerButtons.None;
         Set(0x00000001, ControllerButtons.Y);

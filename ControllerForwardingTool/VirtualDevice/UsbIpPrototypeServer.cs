@@ -19,6 +19,7 @@ public sealed class UsbIpPrototypeServer : IAsyncDisposable
     private TcpListener? listener;
     private CancellationTokenSource? lifetime;
     private Task? acceptLoop;
+    private readonly List<Task> handlers = [];
     private readonly int port;
     private int imported;
     private readonly Func<int> pushHz;
@@ -30,6 +31,7 @@ public sealed class UsbIpPrototypeServer : IAsyncDisposable
     internal int BoundPort => ((IPEndPoint)listener!.LocalEndpoint).Port;
     public event Action<string>? Event;
     public event Action? InputReportSent;
+    internal event Action<bool>? HostConnectionChanged;
     public event Action<byte[]>? OutputReceived
     {
         add => device.OutputReceived += value;
@@ -70,6 +72,8 @@ public sealed class UsbIpPrototypeServer : IAsyncDisposable
             catch (ObjectDisposedException) { }
         }
         acceptLoop = null;
+        await Task.WhenAll(handlers);
+        handlers.Clear();
         lifetime?.Dispose();
         lifetime = null;
         Event?.Invoke("USB/IP 服务端已停止");
@@ -85,7 +89,8 @@ public sealed class UsbIpPrototypeServer : IAsyncDisposable
             catch (ObjectDisposedException) { break; }
             client.NoDelay = true;
             lock (clientsGate) clients.Add(client);
-            _ = HandleClientAsync(client, token);
+            handlers.RemoveAll(task => task.IsCompleted);
+            handlers.Add(HandleClientAsync(client, token));
         }
     }
 
@@ -125,8 +130,9 @@ public sealed class UsbIpPrototypeServer : IAsyncDisposable
                     byte[] reply = new byte[8 + 312];
                     OperationReply(0x0003, 0).CopyTo(reply, 0);
                     UsbIpNs1Device.DeviceRecord().CopyTo(reply, 8);
-                    await stream.WriteAsync(reply, token);
                     device.ResetSession();
+                    await stream.WriteAsync(reply, token);
+                    HostConnectionChanged?.Invoke(true);
                     Event?.Invoke("客户端已导入 NS1 Pro；正在处理 USB 请求");
                     await HandleTransfersAsync(stream, token);
                     break;
@@ -139,7 +145,12 @@ public sealed class UsbIpPrototypeServer : IAsyncDisposable
         catch (Exception ex) { Event?.Invoke($"USB/IP 会话错误：{ex.Message}"); }
         finally
         {
-            if (ownsDevice) Interlocked.Exchange(ref imported, 0);
+            if (ownsDevice)
+            {
+                device.EndInput();
+                HostConnectionChanged?.Invoke(false);
+                Interlocked.Exchange(ref imported, 0);
+            }
             lock (clientsGate) clients.Remove(client);
             client.Dispose();
         }

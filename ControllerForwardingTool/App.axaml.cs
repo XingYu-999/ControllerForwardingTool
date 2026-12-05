@@ -12,6 +12,7 @@ namespace ControllerForwardingTool;
 public partial class App : Application
 {
     private TrayIcon? trayIcon;
+    private TrayService? trayService;
     private static int activationRequested;
     private static bool startupVisibilityApplied;
 
@@ -31,7 +32,12 @@ public partial class App : Application
                 DataContext = model,
             };
             desktop.MainWindow = window;
-            CreateTrayIcon(window, model);
+            try { trayService = new(window, model); }
+            catch (Exception ex)
+            {
+                Core.ApplicationLog.Current.Write("托盘", $"快捷菜单不可用，启用系统菜单。{ex.Message}");
+                CreateTrayIcon(window, model);
+            }
             window.Opened += OnFirstOpen;
             void OnFirstOpen(object? sender, EventArgs args)
             {
@@ -45,7 +51,7 @@ public partial class App : Application
                     else if (model.ShouldStartInTray) window.HideToTray();
                 });
             }
-            desktop.Exit += (_, _) => trayIcon?.Dispose();
+            desktop.Exit += (_, _) => { trayService?.Dispose(); trayIcon?.Dispose(); };
         }
 
         base.OnFrameworkInitializationCompleted();

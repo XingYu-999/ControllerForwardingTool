@@ -18,7 +18,11 @@ public sealed class VirtualControllerSession : IAsyncDisposable
     private CancellationTokenSource? lifetime;
     private Task? writer, reader;
     private int? attachedPort;
-    private bool stopping;
+    private volatile bool stopping;
+    private volatile bool hostOnline;
+    private readonly object feedbackGate = new(), inputGate = new();
+    private readonly ButtonHistory buttons = new();
+    private bool resetButtons;
     private ControllerState latest = ControllerState.Neutral(DateTimeOffset.Now);
     private BridgeOptions options = new();
     private long sent, received, revision, sentRevision;
@@ -31,7 +35,8 @@ public sealed class VirtualControllerSession : IAsyncDisposable
     public long FeedbackCount => Interlocked.Read(ref received);
     public string Endpoints => endpoints;
     public string FeedbackState => Volatile.Read(ref feedbackState);
-    public bool Live => IsRunning && DateTimeOffset.Now - Volatile.Read(ref latest).ReceivedAt < TimeSpan.FromMilliseconds(250) && Interlocked.Read(ref revision) > 0;
+    public bool HostOnline => hostOnline && IsRunning && !stopping;
+    public bool Live => HostOnline && (DateTimeOffset.Now - Volatile.Read(ref latest).ReceivedAt).TotalMilliseconds is >= 0 and < 250 && Interlocked.Read(ref revision) > 0;
     public bool IsRunning => lifetime is { IsCancellationRequested: false };
     public VirtualControllerMode Mode { get; private set; }
     public event Action<string>? Status;
@@ -54,11 +59,17 @@ public sealed class VirtualControllerSession : IAsyncDisposable
             fault = null;
             Mode = mode;
             var profile = VirtualProfile.Get(mode);
-            latest = ControllerState.Neutral(DateTimeOffset.MinValue);
-            sent = received = revision = sentRevision = 0;
+            lock (inputGate)
+            {
+                latest = ControllerState.Neutral(DateTimeOffset.MinValue);
+                buttons.Clear();
+                resetButtons = true;
+                sent = received = revision = sentRevision = 0;
+            }
             haptics = new(); feedbackState = "尚无主机反馈";
             Status?.Invoke($"准备 {mode} 虚拟输出");
             lifetime = new CancellationTokenSource();
+            var session = lifetime;
             int usbPort = Options.UsbPort == 0 ? FreePort() : Options.UsbPort;
             endpoints = $"USB/IP 127.0.0.1:{usbPort}";
             string busId;
@@ -67,6 +78,7 @@ public sealed class VirtualControllerSession : IAsyncDisposable
                 ns1 = new UsbIpPrototypeServer(usbPort, () => Options.PushHz);
                 ns1.Event += message => Status?.Invoke(message);
                 ns1.OutputReceived += ProcessFeedback;
+                ns1.HostConnectionChanged += online => SetHostOnline(session, online);
                 ns1.InputReportSent += () => Interlocked.Increment(ref sent);
                 ns1.Start();
                 busId = UsbIpNs1Device.BusId;
@@ -80,16 +92,21 @@ public sealed class VirtualControllerSession : IAsyncDisposable
                 if (!File.Exists(exe)) throw new FileNotFoundException("缺少随附 VIIPER 后端，请重新完整发布应用", exe);
                 await using (var file = File.OpenRead(exe))
                     if (!Convert.ToHexString(await SHA256.HashDataAsync(file, token)).Equals(
-                        "F153400F095817AF5056A6658A6EBD93A46F533F0BCD5E5DB3E59B0731278727", StringComparison.OrdinalIgnoreCase))
+                        "A030209D0211004BED147342C1A761AC4BF0B2099D16FD25A5C8CB9D903E83C8", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("VIIPER 后端校验不匹配");
                 var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true,
                     RedirectStandardOutput = true, RedirectStandardError = true,
                     WorkingDirectory = AppDataPaths.EnsureRuntimeDirectory() };
+                info.Environment["CFT_SESSION"] = "1";
                 foreach (string arg in new[] { "server", $"--api.addr=127.0.0.1:{apiPort}",
                     $"--usb.addr=127.0.0.1:{usbPort}", "--update-notify=none",
                     "--api.device-handler-connect-timeout=60s", "--api.auto-attach-local-client=false" }) info.ArgumentList.Add(arg);
                 backend = Process.Start(info) ?? throw new IOException("无法启动 VIIPER");
-                backend.OutputDataReceived += (_, _) => { };
+                backend.OutputDataReceived += (_, args) =>
+                {
+                    if (args.Data == "CFT_USB_CONNECTED") SetHostOnline(session, true);
+                    if (args.Data == "CFT_USB_DISCONNECTED") SetHostOnline(session, false);
+                };
                 backend.ErrorDataReceived += (_, args) => { if (args.Data?.Contains("ERROR", StringComparison.OrdinalIgnoreCase) == true) Status?.Invoke(args.Data); };
                 backend.BeginOutputReadLine(); backend.BeginErrorReadLine();
                 api = new ViiperProtocolClient("127.0.0.1", apiPort);
@@ -137,18 +154,25 @@ public sealed class VirtualControllerSession : IAsyncDisposable
 
     public void Publish(ControllerState state)
     {
-        Volatile.Write(ref latest, state);
-        Interlocked.Increment(ref revision);
-        inputChanged.Signal();
-        ns1?.Publish(state);
+        lock (inputGate)
+        {
+            Volatile.Write(ref latest, state);
+            Interlocked.Increment(ref revision);
+            if (Mode == VirtualControllerMode.Ns1Pro) ns1?.Publish(state);
+            else if (IsRunning)
+            {
+                buttons.Observe(state);
+                resetButtons |= state.ResetButtonHistory || state.ReceivedAt == DateTimeOffset.MinValue;
+                inputChanged.Signal();
+            }
+        }
     }
 
     private async Task WriteLoopAsync(CancellationToken token)
     {
         try
         {
-            // This pump never captures the Avalonia synchronization context. Latest state only:
-            // no input backlog, and a lost BLE source becomes neutral within 250 ms.
+            // Coalesce continuous input. Drain discrete changes at the chosen cadence.
             HighResolutionPeriodicTimer? clock = null;
             int previousHz = 0;
             bool sentNeutral = false;
@@ -162,17 +186,31 @@ public sealed class VirtualControllerSession : IAsyncDisposable
                     if (hz != previousHz)
                     { clock?.Dispose(); clock = hz > 0 ? new(TimeSpan.FromSeconds(1.0 / hz)) : null; previousHz = hz; }
                     if (clock is not null) clock.WaitForNextTick(token);
-                    long version = Interlocked.Read(ref revision);
-                    var state = Volatile.Read(ref latest);
-                    double ageMs = (DateTimeOffset.Now - state.ReceivedAt).TotalMilliseconds;
-                    bool stale = ageMs >= 250;
-                    if (hz == 0 && version == sentRevision && (!stale || sentNeutral && Stopwatch.GetElapsedTime(lastSendAt).TotalMilliseconds < 100))
+                    long version;
+                    ControllerState state;
+                    double ageMs;
+                    bool stale, reset, pending;
+                    lock (inputGate)
+                    {
+                        version = revision;
+                        ageMs = (DateTimeOffset.Now - latest.ReceivedAt).TotalMilliseconds;
+                        stale = ageMs is < 0 or >= 250;
+                        if (stale) buttons.Clear();
+                        pending = buttons.Pending;
+                        state = buttons.Take(latest);
+                        reset = resetButtons || stale;
+                        resetButtons = false;
+                    }
+                    if (hz == 0 && !pending && version == sentRevision && (!stale || sentNeutral && Stopwatch.GetElapsedTime(lastSendAt).TotalMilliseconds < 100))
                     {
                         await inputChanged.WaitAsync(TimeSpan.FromMilliseconds(stale ? 100 : Math.Clamp(250 - ageMs, 1, 250)), token);
                         continue;
                     }
                     if (stale) state = ControllerState.Neutral(DateTimeOffset.Now);
-                    await stream!.WriteAsync(VirtualReportEncoder.Encode(Mode, state, config), token);
+                    var report = VirtualReportEncoder.Encode(Mode, state, config);
+                    // Private VIIPER pipe flag. The backend consumes it before building USB data.
+                    if (reset) report[Mode is VirtualControllerMode.DualSense or VirtualControllerMode.DualSenseEdge ? 7 : 3] |= 0x80;
+                    await stream!.WriteAsync(report, token);
                     Interlocked.Increment(ref sent); sentRevision = version; sentNeutral = stale; lastSendAt = Stopwatch.GetTimestamp();
                 }
             }
@@ -199,7 +237,14 @@ public sealed class VirtualControllerSession : IAsyncDisposable
 
     private void ProcessFeedback(byte[] feedback)
     {
-        if (stopping) return;
+        lock (feedbackGate)
+        {
+            if (!stopping && fault is null) MapFeedback(feedback);
+        }
+    }
+
+    private void MapFeedback(byte[] feedback)
+    {
         Interlocked.Increment(ref received);
         OutputReceived?.Invoke(feedback);
         Pro2OutputPacket packet;
@@ -211,10 +256,27 @@ public sealed class VirtualControllerSession : IAsyncDisposable
         if (mapped) RumbleReceived?.Invoke(packet);
     }
 
+    private void SetHostOnline(CancellationTokenSource session, bool online)
+    {
+        lock (feedbackGate)
+        {
+            if (stopping || fault is not null || session != lifetime) return;
+            if (online) hostOnline = true;
+            else if (hostOnline) ReportFault("USB/IP 接收端已断开，已停止震动。请重新启动转发。");
+        }
+    }
+
     private void ReportFault(string message)
     {
-        if (stopping || Interlocked.CompareExchange(ref fault, message, null) is not null) return;
-        lifetime?.Cancel(); Faulted?.Invoke(message);
+        lock (feedbackGate)
+        {
+            if (stopping || Interlocked.CompareExchange(ref fault, message, null) is not null) return;
+            hostOnline = false;
+            feedbackState = "输出已断开 · 停止震动";
+            RumbleReceived?.Invoke(Pro2OutputPacketMapper.BuildOrdinaryPacket(0, 0, "session-lost"));
+            lifetime?.Cancel();
+            Faulted?.Invoke(message);
+        }
     }
 
     public async Task StopAsync()
@@ -226,9 +288,13 @@ public sealed class VirtualControllerSession : IAsyncDisposable
 
     private async Task StopCoreAsync()
     {
-        stopping = true;
-        RumbleReceived?.Invoke(Pro2OutputPacketMapper.BuildOrdinaryPacket(0, 0, "session-stop"));
-        Publish(ControllerState.Neutral(DateTimeOffset.Now));
+        lock (feedbackGate)
+        {
+            stopping = true;
+            hostOnline = false;
+            RumbleReceived?.Invoke(Pro2OutputPacketMapper.BuildOrdinaryPacket(0, 0, "session-stop"));
+        }
+        Publish(ControllerState.Neutral(DateTimeOffset.MinValue));
         if (attachedPort is int port)
         {
             try { await client.DetachAsync(port, CancellationToken.None); }

@@ -14,7 +14,6 @@ namespace ControllerForwardingTool.ViewModels;
 public partial class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly Ns2BleTransport transport = new();
-    private readonly Fd2Decoder decoder = new();
     private readonly VirtualControllerSession output = new();
     private readonly UsbIpDriverInstaller driverInstaller = new();
     private readonly GamepadMonitor gamepads = new();
@@ -537,12 +536,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         AddLog("蓝牙", $"广播模式：{(candidate.Advertisement is null ? "未知" : candidate.Advertisement.IsPairing ? "SYNC 配对" : "回连广播")}；可连接提示={candidate.IsConnectable}");
         SelectedCandidate = candidate; connectingTask = ConnectCandidateAsync(candidate);
     });
-    private void OnFrameReceived(byte[] data, DateTimeOffset at)
+    private void OnFrameReceived(byte[] data, ControllerState? state)
     {
         if (Volatile.Read(ref acceptingFrames) == 0) return;
-        lock (frameGate) rawSample = data.Take(80).ToArray();
-        if (!decoder.TryDecode(data, at, out var state)) { Interlocked.Increment(ref invalidFrames); return; }
-        lock (frameGate) lastFrame = state;
+        lock (frameGate)
+        {
+            rawSample = data;
+            if (state is null) { Interlocked.Increment(ref invalidFrames); return; }
+            lastFrame = state;
+        }
         double sampleAt = GyroCalibration.Now;
         if (lastMotionTimestamp != state.MotionTimestampMicroseconds)
         {
@@ -576,6 +578,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             if (!ApplyBridgeConfiguration()) { VirtualState = ConfigurationResult; return; }
             inputGuard.Begin(gamepads.Latest.Devices, SelectedModeCard!.Profile.Mode);
             await output.StartAsync(SelectedModeCard.Profile.Mode, lifetime.Token);
+            inputGuard.Attached();
             IsServerRunning = true;
             if (CurrentInputKind == BridgeInputKind.Ns2Ble) { scanRequested = true; BeginScan(); }
             RefreshGamepads();
@@ -699,7 +702,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         UpdateKeyboardMouseTestState();
         if (scanRequested && now >= nextScanAt) BeginScan();
         ControllerState state;
-        lock (frameGate) { state = lastFrame; RawSampleText = Convert.ToHexString(rawSample); }
+        byte[] sample;
+        lock (frameGate) { state = lastFrame; sample = rawSample; }
+        RawSampleText = Convert.ToHexString(sample.AsSpan(0, Math.Min(80, sample.Length)));
         long count = Interlocked.Read(ref validFrames);
         FramesText = $"有效 {count} · 无效 {Interlocked.Read(ref invalidFrames)} · 主机反馈 {Interlocked.Read(ref feedbackCount)}";
         bool live = IsConnected && count > 0 && now - state.ReceivedAt < TimeSpan.FromSeconds(2);

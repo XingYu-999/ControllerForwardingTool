@@ -79,7 +79,8 @@ public sealed class Ns2BleTransport : IDisposable
         $"已记住设备广播 {Interlocked.Read(ref rememberedAdvertisementsSeen)}（0 不代表手柄未发射，可能未被适配器接收或地址已变化）");
 
     public event Action<BleCandidate>? CandidateSeen;
-    public event Action<byte[], DateTimeOffset>? FrameReceived;
+    private readonly Fd2Decoder decoder = new();
+    public event Action<byte[], Core.ControllerState?>? FrameReceived;
     public event Action<string>? StageChanged;
     public event Action<string>? Diagnostic;
     public event Action? DeviceDisconnected;
@@ -584,12 +585,13 @@ public sealed class Ns2BleTransport : IDisposable
         if (sender != fd2) return;
         byte[] data = ReadBytes(args.CharacteristicValue);
         DateTimeOffset now = DateTimeOffset.Now;
-        if (new Fd2Decoder().TryDecode(data, now, out _))
+        bool valid = decoder.TryDecode(data, now, out var frame);
+        if (valid)
         {
             Volatile.Write(ref batteryMillivolts, Ns2Battery.ReadMillivolts(data) ?? 0);
             firstFrame?.TrySetResult();
         }
-        FrameReceived?.Invoke(data, now);
+        FrameReceived?.Invoke(data, valid ? frame : null);
     }
 
     private static async Task<GattCommunicationStatus> SubscribeAsync(GattCharacteristic characteristic,

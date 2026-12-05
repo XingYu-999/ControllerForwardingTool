@@ -12,6 +12,15 @@
         <Border Background="{StaticResource AccentSoft}" CornerRadius="6" Padding="10,5" HorizontalAlignment="Left">
           <TextBlock Text="{x:Static app:AppIdentity.VersionLabel}" Foreground="{StaticResource AccentStrong}" FontWeight="SemiBold" />
         </Border>
+        <TextBlock Classes="section" Text="1.0.2 · 2026-12-05" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 右击托盘图标可查看输入、输出与连接状态，启动或停止转发，调节当前线路的震动倍率，也可单独停止这一次震动。" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 五种输出会按顺序转发近期采到的按下与松开，减少短按遗漏。摇杆和体感继续使用最新读数。" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 同型号手柄重连时，仅在能唯一识别原设备时恢复输入。接收端断开后停止转发并提示原因。" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 重新运行安装包可原位升级或修复同版本，保留配置和校准。更新前可让托盘中的程序正常退出。" />
+      </StackPanel>
+    </Border>
+    <Border Classes="card">
+      <StackPanel Spacing="10">
         <TextBlock Classes="section" Text="1.0.1 · 2026-09-27" />
         <TextBlock Classes="muted" Text="新增键鼠与混合输入，扩展所有输入方式的映射编辑，完善 NS2 USB 连接、识别振动和独立线路配置。" />
       </StackPanel>

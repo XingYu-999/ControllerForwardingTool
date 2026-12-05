@@ -17,7 +17,7 @@ public partial class MainViewModel
     private void SyncBridgeInputCards()
     {
         if (BridgeInputCards.All(c => c.Key != "keyboard"))
-            BridgeInputCards.Insert(0, new("keyboard", "键盘 / 鼠标", KeyboardMouseImage(), SelectBridgeInputCardAsync)
+            BridgeInputCards.Add(new("keyboard", "键盘 / 鼠标", KeyboardMouseImage(), SelectBridgeInputCardAsync)
                 { KindLabel = "默认输入", Detail = "无需手柄 · 无振动 · F8 开始 / 暂停" });
         foreach (var card in BridgeInputCards.Where(c => c.Key != "keyboard" && (c.Key == "ble"
                      ? !IsConnected : BridgeInputDevices.All(d => c.Device?.Id != d.Id))).ToArray())
@@ -31,7 +31,8 @@ public partial class MainViewModel
             if (card is null)
             {
                 card = new($"device:{device.Id}", device.Name, ControllerImage(device.Layout), SelectBridgeInputCardAsync);
-                BridgeInputCards.Add(card);
+                // The keyboard card is always last, including when a controller is hot-plugged.
+                BridgeInputCards.Insert(BridgeInputCards.Count - 1, card);
             }
             card.Device = device;
             card.KindLabel = "系统手柄";

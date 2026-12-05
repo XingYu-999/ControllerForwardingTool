@@ -15,7 +15,8 @@ public sealed record StickMapping
         Left = Enum.IsDefined(Left) ? Left : StickSource.Left,
         Right = Enum.IsDefined(Right) ? Right : StickSource.Right
     };
-    public ControllerState Apply(ControllerState state) => state with
+    public ControllerState Apply(ControllerState state) =>
+        Left == StickSource.Left && Right == StickSource.Right ? state : state with
     {
         LeftX = Left == StickSource.Left ? state.LeftX : state.RightX,
         LeftY = Left == StickSource.Left ? state.LeftY : state.RightY,

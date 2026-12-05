@@ -99,6 +99,38 @@ Check(Pro2OutputPacketMapper.TryMapFeedback(VirtualControllerMode.Ns1Pro, Comman
 Check(!Pro2OutputPacketMapper.TryMapFeedback(VirtualControllerMode.Ns1Pro, [0x80, 1], out _, out _), "USB handshake is not rumble");
 Check(!Pro2OutputPacketMapper.TryMapFeedback(VirtualControllerMode.Ns1Pro, rumble.AsSpan(0, 9), out _, out _), "truncated report rejected");
 
+var wake = new OutputWakeSignal();
+int overflowCount = 0;
+void CountOverflow(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs args)
+{
+    if (args.Exception is SemaphoreFullException) Interlocked.Increment(ref overflowCount);
+}
+AppDomain.CurrentDomain.FirstChanceException += CountOverflow;
+try
+{
+    Parallel.For(0, 256, _ => wake.Signal());
+}
+finally
+{
+    AppDomain.CurrentDomain.FirstChanceException -= CountOverflow;
+}
+Check(overflowCount == 0, "concurrent wake signals never overflow");
+Check(await wake.WaitAsync(TimeSpan.Zero, default), "a burst leaves one wake pending");
+Check(!await wake.WaitAsync(TimeSpan.Zero, default), "duplicate wakes do not queue");
+var waitingForWake = wake.WaitAsync(Timeout.InfiniteTimeSpan, default);
+wake.Signal();
+Check(await waitingForWake.WaitAsync(TimeSpan.FromSeconds(5)), "new input wakes a waiting consumer");
+using (var cancelWake = new CancellationTokenSource())
+{
+    var waitingForCancel = wake.WaitAsync(Timeout.InfiniteTimeSpan, cancelWake.Token);
+    cancelWake.Cancel();
+    try { await waitingForCancel.WaitAsync(TimeSpan.FromSeconds(5)); }
+    catch (OperationCanceledException) when (cancelWake.IsCancellationRequested) { }
+    Check(waitingForCancel.IsCanceled, "a pending wake wait can be canceled");
+}
+wake.Signal();
+Check(await wake.WaitAsync(TimeSpan.Zero, default), "a canceled waiter leaves the next wake available");
+
 var rate = new InputReportRate();
 Check(rate.Read(0) is null, "no fabricated initial rate");
 for (ulong i = 0; i <= 250; i++)
@@ -148,6 +180,7 @@ await using (var session = new VirtualControllerSession())
     Check(session.Sent == 1, "NS1 diagnostics count actual reports");
 }
 checks += await Ns2UsbChecks.RunAsync();
+checks += await ForwardingChecks.RunAsync();
 checks += KeyboardMouseChecks.Run();
 checks += AllInputMappingChecks.Run();
 checks += MappingCaptureChecks.Run();
@@ -160,6 +193,7 @@ Console.WriteLine($"PASS: {checks} protocol, feedback, USB registration, keyboar
 
 if (args.Length == 2 && args[0] == "--render-hybrid-mapping") HybridMappingPreview.Render(args[1]);
 if (args.Length == 2 && args[0] == "--check-mapping-ui") MappingUiChecks.Run(args[1]);
+if (args.Length == 2 && args[0] == "--check-tray") TrayUiChecks.Run(args[1]);
 
 if (args.Length == 2 && args[0] == "--render")
 {

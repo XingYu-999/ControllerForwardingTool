@@ -1,0 +1,148 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ControllerForwardingTool.ViewModels"
+        x:Class="ControllerForwardingTool.Views.TrayMenuWindow" x:DataType="vm:TrayStatus"
+        Title="手柄转发快捷菜单" Width="304" SizeToContent="Height" WindowDecorations="None"
+        CanResize="False" ShowInTaskbar="False" Topmost="True" Background="White"
+        FontFamily="Microsoft YaHei UI" Foreground="{StaticResource TextPrimary}">
+  <Window.Styles>
+    <Style Selector="Button.nav.trayRow">
+      <Setter Property="Height" Value="35"/><Setter Property="MinHeight" Value="35"/>
+      <Setter Property="Padding" Value="12,0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Normal"/>
+    </Style>
+    <Style Selector="TextBlock.trayGlyph">
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="17"/><Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.trayRow TextBlock.trayGlyph">
+      <Setter Property="Foreground" Value="#536984"/>
+    </Style>
+    <Style Selector="Button.exit:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#FEF0F2"/>
+    </Style>
+    <Style Selector="Button.forward:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#084BB4"/><Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#F3F5F8"/><Setter Property="Foreground" Value="#748298"/>
+      <Setter Property="BorderBrush" Value="#E4E9F0"/>
+    </Style>
+    <Style Selector="Button:disabled Path"><Setter Property="Opacity" Value="0.48"/></Style>
+    <Style Selector="Border.status">
+      <Setter Property="Background" Value="#EDF1F6"/>
+    </Style>
+    <Style Selector="Border.status.live">
+      <Setter Property="Background" Value="{StaticResource SuccessSurface}"/>
+    </Style>
+    <Style Selector="Border.status TextBlock"><Setter Property="Foreground" Value="#53647C"/></Style>
+    <Style Selector="Border.status.live TextBlock"><Setter Property="Foreground" Value="{StaticResource SuccessText}"/></Style>
+    <Style Selector="Border.divider">
+      <Setter Property="Height" Value="1"/><Setter Property="Background" Value="{StaticResource Border}"/>
+    </Style>
+  </Window.Styles>
+  <Border Background="White" BorderBrush="#CBD6E4" BorderThickness="1" CornerRadius="9" ClipToBounds="True">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <StackPanel Margin="18,16,18,14" Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="手柄转发工具" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <Border Grid.Column="1" Classes="status" Classes.live="{Binding Live}" CornerRadius="12" Padding="10,4">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="●" FontSize="10" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding State}" FontSize="12"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="1,0" ToolTip.Tip="{Binding Source}">
+            <TextBlock Text="{Binding Source}" FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondary}"/>
+            <TextBlock Grid.Column="1" Classes="trayGlyph" Text="&#xE72A;" FontSize="14" Foreground="#73869F"/>
+            <TextBlock Grid.Column="2" Text="{Binding Target}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentStrong}"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,100" ColumnSpacing="9">
+            <Button x:Name="ForwardButton" Classes="primary forward" Tag="forward" Click="ActionClicked"
+                    IsEnabled="{Binding !Busy}" AutomationProperties.Name="{Binding ForwardAction}"
+                    BorderThickness="0" Height="38" Padding="0" CornerRadius="8" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="trayGlyph" Text="{Binding ForwardIcon}" FontSize="15"/>
+                <TextBlock Text="{Binding ForwardAction}" FontSize="14" FontWeight="SemiBold"/>
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="1" Tag="stopRumble" Click="ActionClicked" IsEnabled="{Binding CanStopRumble}"
+                    AutomationProperties.Name="停止震动" ToolTip.Tip="停止当前震动" CornerRadius="8" Height="38"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path Width="19" Height="16" VerticalAlignment="Center" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}"
+                      StrokeThickness="1.5" Data="M 1,9 H 5 L 7,5 M 9,11 L 11,15 L 14,5 L 16,9 H 20 M 3,2 L 18,17"/>
+                <TextBlock Text="停震" FontSize="14"/>
+              </StackPanel>
+            </Button>
+          </Grid>
+        </StackPanel>
+        <Border Classes="divider"/>
+        <Grid Margin="19,5" ColumnDefinitions="Auto,*,35" ColumnSpacing="10">
+          <TextBlock Text="震动倍率" FontSize="13" VerticalAlignment="Center"/>
+          <Slider x:Name="GainSlider" Grid.Column="1" Minimum="0" Maximum="3" SmallChange="0.1" LargeChange="0.5"
+                  TickFrequency="0.1" IsSnapToTickEnabled="True" IsEnabled="{Binding !Busy}"
+                  AutomationProperties.Name="震动倍率" ToolTip.Tip="仅保存当前输出的震动倍率，0 为关闭"/>
+          <TextBlock Grid.Column="2" Text="{Binding #GainSlider.Value, StringFormat={}{0:F1}×}"
+                     FontSize="13" Foreground="{StaticResource AccentStrong}" FontWeight="SemiBold"
+                     VerticalAlignment="Center" TextAlignment="Right"/>
+        </Grid>
+        <Border Classes="divider"/>
+        <StackPanel Margin="8,6,8,8">
+          <Button Classes="nav trayRow" Tag="open" Click="ActionClicked" AutomationProperties.Name="打开主窗口">
+            <Grid ColumnDefinitions="31,*,Auto">
+              <TextBlock Classes="trayGlyph" Text="&#xE80F;"/>
+              <TextBlock Grid.Column="1" Text="打开主窗口" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+          <Button Classes="nav trayRow" Tag="NS2 Pro 连接" Click="ActionClicked" AutomationProperties.Name="NS2 Pro 连接">
+            <Grid ColumnDefinitions="31,*,Auto">
+              <TextBlock Classes="trayGlyph" Text="&#xE702;"/>
+              <TextBlock Grid.Column="1" Text="NS2 Pro 连接" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="2" Text="{Binding Connection}" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+          <Button Classes="nav trayRow" Tag="虚拟手柄" Click="ActionClicked" AutomationProperties.Name="虚拟手柄">
+            <Grid ColumnDefinitions="31,*,Auto">
+              <TextBlock Classes="trayGlyph" Text="&#xE7F4;"/>
+              <TextBlock Grid.Column="1" Text="虚拟手柄" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+          <Button Classes="nav trayRow" Tag="手柄测试" Click="ActionClicked" AutomationProperties.Name="手柄测试">
+            <Grid ColumnDefinitions="31,*,Auto">
+              <TextBlock Classes="trayGlyph" Text="&#xE7FC;"/>
+              <TextBlock Grid.Column="1" Text="手柄测试" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+          <Button Classes="nav trayRow" Tag="按键映射" Click="ActionClicked" AutomationProperties.Name="按键映射" IsVisible="{Binding CanMap}">
+            <Grid ColumnDefinitions="31,*,Auto">
+              <TextBlock Classes="trayGlyph" Text="&#xE8AB;"/>
+              <TextBlock Grid.Column="1" Text="按键映射" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+          <Button Classes="nav trayRow" Tag="日志" Click="ActionClicked" AutomationProperties.Name="日志">
+            <Grid ColumnDefinitions="31,*,Auto">
+              <TextBlock Classes="trayGlyph" Text="&#xE9D9;"/>
+              <TextBlock Grid.Column="1" Text="日志" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+          <Border Classes="divider" Margin="10,5"/>
+          <Button Classes="nav trayRow" Tag="设置" Click="ActionClicked" AutomationProperties.Name="设置">
+            <Grid ColumnDefinitions="31,*,Auto">
+              <TextBlock Classes="trayGlyph" Text="&#xE713;"/>
+              <TextBlock Grid.Column="1" Text="设置" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+          <Button Classes="nav trayRow exit" Tag="exit" Click="ActionClicked" AutomationProperties.Name="退出">
+            <Grid ColumnDefinitions="31,*,Auto">
+              <TextBlock Classes="trayGlyph" Text="&#xE7E8;" Foreground="{StaticResource DangerText}"/>
+              <TextBlock Grid.Column="1" Text="退出" VerticalAlignment="Center" Foreground="{StaticResource DangerText}"/>
+            </Grid>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Border>
+</Window>
