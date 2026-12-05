@@ -139,7 +139,7 @@ public sealed class VirtualControllerSession : IAsyncDisposable
             {
                 Status?.Invoke("虚拟 USB 已创建，正在挂载到 Windows…");
                 attachedPort = await client.AttachAsync(usbPort, busId, token);
-                Status?.Invoke($"USB/IP 已挂载（端口 {attachedPort}）；等待 Windows 手柄枚举");
+                Status?.Invoke($"USB/IP 已挂载（端口 {attachedPort}）");
             }
             else Status?.Invoke("后端测试：已创建设备，未挂载 Windows");
             if (Volatile.Read(ref fault) is { } error) throw new IOException(error);

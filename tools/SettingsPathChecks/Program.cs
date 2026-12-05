@@ -15,9 +15,15 @@ try
         "ControllerForwardingTool", "bridge-settings.json"), "Known folder path");
     var defaults = BridgeOptions.Load(newPath, oldPath);
     Assert(defaults.RumbleGain == .7 && !File.Exists(newPath), "First launch defaults without writing settings");
+    Assert(defaults.Mode == VirtualControllerMode.Xbox360 && defaults.InputKind == BridgeInputKind.KeyboardMouse &&
+        !defaults.KeyboardMouseSupplementEnabled, "First launch uses the Xbox route");
+    Assert(JsonSerializer.Deserialize<BridgeOptions>("{}")!.Mode == VirtualControllerMode.Xbox360 &&
+        (defaults with { Mode = (VirtualControllerMode)999 }).Normalize().Mode == VirtualControllerMode.Xbox360,
+        "Missing and invalid output identities recover to Xbox");
+    defaults = defaults.SelectRoute(VirtualControllerMode.Ns1Pro);
     Assert(defaults.Mode == VirtualControllerMode.Ns1Pro && defaults.InputKind == BridgeInputKind.Ns2Ble &&
         defaults.KeyboardMouseSupplementEnabled && defaults.MouseMode == MouseEmulationMode.Gyroscope,
-        "First launch uses the captured NS2 to NS1 route");
+        "Selecting NS1 retains the captured NS2 to NS1 route");
     Assert(defaults.Motion.AngularThreshold == 1.6 && defaults.Motion.AccelerationThreshold == .05 &&
         defaults.Motion.AutoCalibrate && !defaults.Motion.SmoothSmallMotion && defaults.Motion.StationarySeconds == 3,
         "Captured motion preferences retained");
@@ -66,7 +72,7 @@ try
         "Default mappings are independent between routes and settings instances");
     defaults.Save(newPath);
     var roundTrip = BridgeOptions.Load(newPath, oldPath);
-    Assert(roundTrip.Ns2Buttons.Apply(neutral with { Buttons = ControllerButtons.B }).Buttons == ControllerButtons.A &&
+    Assert(roundTrip.Mode == VirtualControllerMode.Ns1Pro && roundTrip.Ns2Buttons.Apply(neutral with { Buttons = ControllerButtons.B }).Buttons == ControllerButtons.A &&
         roundTrip.Route(VirtualControllerMode.Xbox360).Ns2Buttons.Target(ControllerButtons.GL) == ControllerButtons.A &&
         roundTrip.KeyboardOverrides[32] == ControllerButtons.Plus && roundTrip.KeyboardStickBindings[StickDirection.LeftDown] == 'X',
         "Saved mappings and captured preset survive a settings round trip");
@@ -97,8 +103,8 @@ try
     File.WriteAllText(oldPath, "{broken-json");
     Assert(BridgeOptions.Load(newPath, oldPath).RumbleGain == .7 && !File.Exists(newPath), "Invalid legacy settings not migrated");
     File.WriteAllText(newPath, "null");
-    Assert(BridgeOptions.Load(newPath, oldPath).Mode == VirtualControllerMode.Ns1Pro,
-        "Null settings recover to the captured NS1 preset");
+    Assert(BridgeOptions.Load(newPath, oldPath).Mode == VirtualControllerMode.Xbox360,
+        "Null settings recover to the Xbox preset");
     File.Delete(newPath);
 
     File.WriteAllText(oldPath, original);

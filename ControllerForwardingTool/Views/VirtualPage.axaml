@@ -5,6 +5,16 @@
       <StackPanel Spacing="5"><TextBlock Classes="eyebrow" Text="VIRTUAL ARENA / 手柄转换" /><TextBlock Classes="title" Text="选择你的游戏身份" /><TextBlock Classes="caption" Text="选择键鼠或手柄输入及输出身份，将按键、摇杆与体感转发为虚拟 USB。" /></StackPanel>
       <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center"><TextBlock Text="{Binding BridgeLinkText}" Classes="caption" /></Border>
     </Grid>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="4" VerticalAlignment="Center">
+        <TextBlock Text="{Binding VirtualModeStatus}" Classes="section" />
+        <TextBlock Text="{Binding VirtualState}" Classes="caption" TextWrapping="Wrap" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="primary" Content="启动虚拟 USB · 自动连接" Command="{Binding StartServerCommand}"
+              IsVisible="{Binding !IsServerRunning}" IsEnabled="{Binding CanStartVirtual}" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Content="停止当前输出" Command="{Binding StopServerCommand}" IsVisible="{Binding IsServerRunning}"
+              IsEnabled="{Binding !IsVirtualBusy}" VerticalAlignment="Center" />
+    </Grid>
     <Border Classes="card" Padding="20">
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="section" Text="输入设备" /><Button Grid.Column="1" Content="刷新输入设备" Command="{Binding RefreshGamepadsCommand}" /></Grid>
@@ -43,10 +53,10 @@
     <Border Background="#EAF7EF" BorderBrush="#9BCDAA" BorderThickness="1" CornerRadius="12" Padding="18,14">
       <StackPanel Spacing="5">
         <TextBlock Text="{Binding VirtualModeStatus}" FontSize="24" FontWeight="Bold" Foreground="#176B37" />
-        <TextBlock Text="切换模式前请先停止当前输出" IsVisible="{Binding IsServerRunning}" Foreground="#176B37" />
+        <TextBlock TextWrapping="Wrap" Text="点击其他身份会短暂断开虚拟手柄并自动重连，输入设备保持不变。" IsVisible="{Binding IsServerRunning}" Foreground="#176B37" />
       </StackPanel>
     </Border>
-    <ItemsControl ItemsSource="{Binding ModeCards}" IsEnabled="{Binding CanEditMode}">
+    <ItemsControl ItemsSource="{Binding ModeCards}" IsEnabled="{Binding CanSelectOutput}">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:VirtualModeCard">
@@ -67,7 +77,7 @@
     </ItemsControl>
     <Border Classes="card" Padding="20">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-        <StackPanel Spacing="8"><TextBlock Text="{Binding SelectedModeCard.Profile.Description}" Classes="section" /><TextBlock Text="{Binding SelectedModeCard.Profile.Protocol}" Classes="mono" /><TextBlock Text="{Binding VirtualState}" Classes="caption" /><TextBlock Classes="caption" Text="切换身份前先停止当前输出。各输出线路独立保存配置；NS2 背键默认映射左右摇杆按下，虚拟手柄连接成功后可修改映射。" /></StackPanel>
+        <StackPanel Spacing="8"><TextBlock Text="{Binding SelectedModeCard.Profile.Description}" Classes="section" /><TextBlock Text="{Binding SelectedModeCard.Profile.Protocol}" Classes="mono" /><TextBlock Text="{Binding VirtualState}" Classes="caption" /><TextBlock Classes="caption" Text="各输出线路独立保存配置。NS2 背键默认映射左右摇杆按下，虚拟手柄连接成功后可修改映射。" /></StackPanel>
         <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
           <Button Classes="primary" Content="启动虚拟 USB · 自动连接" Command="{Binding StartServerCommand}" IsEnabled="{Binding CanStartVirtual}" HorizontalAlignment="Stretch" />
           <Button Content="配置 USB/IP 驱动" HorizontalAlignment="Stretch" Command="{Binding RefreshDriverStateCommand}" IsEnabled="{Binding CanManageDriver}">

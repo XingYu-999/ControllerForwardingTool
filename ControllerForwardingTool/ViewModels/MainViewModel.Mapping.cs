@@ -15,10 +15,10 @@ public partial class MainViewModel
     public bool CanMapSource => IsMappingAvailable;
     private void UpdateMappingAvailability()
     {
-        var profile = VirtualProfile.Get(output.Mode);
-        bool available = IsServerRunning && output.IsRunning && !IsVirtualBusy &&
-            gamepads.Latest.Devices.Any(pad => inputGuard.IsOwned(pad) &&
-                pad.Vendor == profile.Vendor && pad.Product == profile.Product);
+        // Mapping previews the source and the route draft. SDL readback is optional:
+        // leaving the tester or sharing the NS2 interface with a game can hide the
+        // virtual pad from SDL while the Windows USB/IP connection stays online.
+        bool available = IsServerRunning && output.HostOnline && !IsVirtualBusy;
         if (!SetProperty(ref isMappingAvailable, available, nameof(IsMappingAvailable))) return;
         OpenMappingPreviewCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanMapSource));

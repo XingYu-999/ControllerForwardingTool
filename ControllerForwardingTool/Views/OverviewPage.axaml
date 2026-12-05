@@ -7,6 +7,8 @@
     <Style Selector="Border.stepNumber.complete"><Setter Property="Background" Value="#EAF7EF" /></Style>
     <Style Selector="Border.stepNumber.complete TextBlock"><Setter Property="Foreground" Value="#18794E" /></Style>
     <Style Selector="Button.stepAction"><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Padding" Value="10,8" /></Style>
+    <Style Selector="TextBlock.route"><Setter Property="Foreground" Value="#526784" /><Setter Property="HorizontalAlignment" Value="Center" /></Style>
+    <Style Selector="TextBlock.route.live"><Setter Property="Foreground" Value="#18794E" /></Style>
   </UserControl.Styles>
   <StackPanel Spacing="18">
     <StackPanel Spacing="5">
@@ -14,6 +16,24 @@
       <TextBlock Classes="title" Text="从连接到游戏" />
       <TextBlock Classes="caption" Text="准备环境 → 选择身份 → 接入手柄 → 验证输入" />
     </StackPanel>
+    <Border Classes="card" Padding="16">
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="16" MaxWidth="760">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="caption" Text="输入设备" HorizontalAlignment="Center" />
+          <Image Source="{Binding OverviewSourceImage}" Height="94" MaxWidth="185" Stretch="Uniform" />
+          <TextBlock Text="{Binding OverviewSourceName}" TextAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Classes="route" Classes.live="{Binding IsOverviewLive}" Text="⟶" FontSize="38" FontFamily="Cambria Math" />
+          <TextBlock Classes="route" Classes.live="{Binding IsOverviewLive}" Text="{Binding OverviewRouteState}" FontWeight="SemiBold" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="6">
+          <TextBlock Classes="caption" Text="输出身份" HorizontalAlignment="Center" />
+          <Image Source="{Binding SelectedModeCard.Image}" Height="94" MaxWidth="185" Stretch="Uniform" />
+          <TextBlock Text="{Binding SelectedModeCard.Profile.Name}" TextAlignment="Center" FontWeight="SemiBold" />
+        </StackPanel>
+      </Grid>
+    </Border>
     <Border CornerRadius="12" Padding="22" BorderThickness="1" BorderBrush="#D8E6FC">
       <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Color="#EAF2FF" Offset="0" /><GradientStop Color="#F7FAFF" Offset="1" /></LinearGradientBrush></Border.Background>
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">

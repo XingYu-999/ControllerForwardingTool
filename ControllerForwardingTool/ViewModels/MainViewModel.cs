@@ -60,7 +60,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         transport.FrameReceived += OnFrameReceived;
         transport.DeviceDisconnected += () => Ui(() => { if (!IsConnecting) _ = HandleLostConnectionAsync(); });
         transport.BatteryChanged += value => Interlocked.Exchange(ref ns2BatteryPercent, value ?? -1);
-        output.Status += message => Ui(() => { VirtualState = message; AddLog("USB/IP", message); });
+        output.Status += message => Ui(() =>
+        {
+            // A queued progress update must not overwrite a completed stop or startup failure.
+            if (IsVirtualBusy || IsServerRunning) VirtualState = message;
+            AddLog("USB/IP", message);
+        });
         output.OutputReceived += _ => Interlocked.Increment(ref feedbackCount);
         timer.Tick += (_, _) => { UpdatePreview(); UpdateTesterAnalysis(); UpdateMappingComparison(); Ns2BatteryText = IsConnected ? transport.BatteryDescription : "未连接"; UpdateBridgeDiagnostics(DateTimeOffset.Now); };
         timer.Start(); RefreshDriverState(); RefreshGamepads();
@@ -98,6 +103,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             if (leavingTester) StopKeyboardMouseCapture();
             if (!IsMapping) LeaveMappingPage();
             UpdateNs2UsbAccess();
+            if (IsOverview) UpdateOverview();
             foreach (string name in new[] { nameof(IsOverview), nameof(IsBluetooth), nameof(IsVirtual), nameof(IsMapping),
                 nameof(IsLogs), nameof(IsSettings), nameof(IsChangelog), nameof(IsAbout), nameof(IsTester), nameof(IsGyroCalibration), nameof(IsTesterSection) }) OnPropertyChanged(name);
         }
@@ -197,7 +203,17 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanManageDriver));
         OnPropertyChanged(nameof(CanUninstallDriver));
     }
-    partial void OnIsVirtualBusyChanged(bool value) { OnPropertyChanged(nameof(CanStartVirtual)); NotifyDriverAvailability(); OnPropertyChanged(nameof(CanEditMode)); ConfigureKeyboardMouse(); UpdateMappingAvailability(); }
+    partial void OnIsVirtualBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanStartVirtual));
+        OnPropertyChanged(nameof(CanEditMode));
+        OnPropertyChanged(nameof(CanSelectOutput));
+        OnPropertyChanged(nameof(VirtualModeStatus));
+        NotifyDriverAvailability();
+        UpdateOverview();
+        ConfigureKeyboardMouse();
+        UpdateMappingAvailability();
+    }
     partial void OnIsInstallingDriverChanged(bool value) { OnPropertyChanged(nameof(CanStartVirtual)); NotifyDriverAvailability(); }
     partial void OnIsServerRunningChanged(bool value)
     {
@@ -567,14 +583,28 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private static short RawGyro(float dps) => (short)Math.Clamp(Math.Round(dps * 16.384), short.MinValue, short.MaxValue);
     [RelayCommand] private async Task StartServerAsync()
     {
-        if (!CanStartVirtual) return;
+        if (!CanStartVirtual || closing) return;
+        SelectAvailableInput(CurrentInputKind);
+        if (!ValidateOutput(SelectedModeCard!.Profile.Mode)) return;
         IsVirtualBusy = true;
+        try { await StartOutputAsync(); }
+        finally { IsVirtualBusy = false; }
+    }
+
+    private bool ValidateOutput(VirtualControllerMode mode)
+    {
+        if (mode != VirtualControllerMode.Ns2Pro ||
+            !(IsWindowsBridgeInput && SelectedBridgeGamepad?.Layout == ControllerLayout.Switch2Pro ||
+              CurrentInputKind == BridgeInputKind.Ns2Ble && IsNs2UsbConnected)) return true;
+        VirtualState = "NS2 USB 测试接口需要独占。输出 NS2 身份时请改用 NS2 直连蓝牙输入，或选择其他输入手柄。";
+        return false;
+    }
+
+    private async Task StartOutputAsync()
+    {
         try
         {
             VirtualState = "正在创建虚拟 USB…";
-            SelectAvailableInput(CurrentInputKind);
-            if ((IsWindowsBridgeInput && SelectedBridgeGamepad?.Layout == ControllerLayout.Switch2Pro || CurrentInputKind == BridgeInputKind.Ns2Ble && IsNs2UsbConnected) && SelectedModeCard!.Profile.Mode == VirtualControllerMode.Ns2Pro)
-            { VirtualState = "NS2 USB 测试接口需要独占。输出 NS2 身份时请改用 NS2 直连蓝牙输入，或选择其他输入手柄。"; return; }
             if (!ApplyBridgeConfiguration()) { VirtualState = ConfigurationResult; return; }
             inputGuard.Begin(gamepads.Latest.Devices, SelectedModeCard!.Profile.Mode);
             await output.StartAsync(SelectedModeCard.Profile.Mode, lifetime.Token);
@@ -584,15 +614,27 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             RefreshGamepads();
         }
         catch (Exception ex) { inputGuard.End(); VirtualState = $"虚拟设备启动失败：{ex.Message}"; AddLog("USB/IP", VirtualState); }
-        finally { IsVirtualBusy = false; }
     }
     [RelayCommand] private async Task StopServerAsync()
     {
         if (IsVirtualBusy) return;
         IsVirtualBusy = true;
-        try { await output.StopAsync(); inputGuard.Observe(gamepads.Latest.Devices); inputGuard.End(); gamepads.ClearFeedback(); IsServerRunning = false; VirtualState = "虚拟 USB 已停止"; }
-        catch (Exception ex) { VirtualState = $"停止失败：{ex.Message}"; }
+        try { await StopOutputAsync(); }
         finally { IsVirtualBusy = false; }
+    }
+
+    private async Task StopOutputAsync()
+    {
+        try
+        {
+            await output.StopAsync();
+            inputGuard.Observe(gamepads.Latest.Devices);
+            inputGuard.End();
+            gamepads.ClearFeedback();
+            IsServerRunning = false;
+            VirtualState = "虚拟 USB 已停止";
+        }
+        catch (Exception ex) { VirtualState = $"停止失败：{ex.Message}"; AddLog("USB/IP", VirtualState); }
     }
     [RelayCommand(CanExecute = nameof(CanManageDriver))] private void RefreshDriverState()
     {

@@ -7,7 +7,7 @@ namespace ControllerForwardingTool.VirtualDevice;
 
 public sealed record BridgeOptions
 {
-    public VirtualControllerMode Mode { get; init; } = VirtualControllerMode.Ns2Pro;
+    public VirtualControllerMode Mode { get; init; } = VirtualControllerMode.Xbox360;
     public BridgeInputKind InputKind { get; init; } = BridgeInputKind.KeyboardMouse;
     public MouseEmulationMode MouseMode { get; init; } = MouseEmulationMode.RightStick;
     public GyroInputSource GyroSource { get; init; } = GyroInputSource.Automatic;
@@ -51,11 +51,11 @@ public sealed record BridgeOptions
 
     public static BridgeOptions CreateDefault() => new BridgeOptions
     {
-        Mode = VirtualControllerMode.Ns1Pro,
+        Mode = VirtualControllerMode.Xbox360,
         Motion = new() { AngularThreshold = 1.6, AccelerationThreshold = .05 },
         OutputRoutes = Enum.GetValues<VirtualControllerMode>()
             .ToDictionary(mode => mode, OutputRouteOptions.CreateDefault)
-    }.SelectRoute(VirtualControllerMode.Ns1Pro);
+    }.SelectRoute(VirtualControllerMode.Xbox360);
 
     public BridgeOptions Normalize()
     {
@@ -76,7 +76,7 @@ public sealed record BridgeOptions
     public BridgeOptions SelectRoute(VirtualControllerMode mode)
     {
         var normalized = Normalize();
-        var validMode = Enum.IsDefined(mode) ? mode : VirtualControllerMode.Ns2Pro;
+        var validMode = Enum.IsDefined(mode) ? mode : VirtualControllerMode.Xbox360;
         return normalized.OutputRoutes.GetValueOrDefault(validMode, OutputRouteOptions.CreateDefault(validMode))
             .ApplyTo(normalized) with { Mode = validMode };
     }
@@ -97,7 +97,7 @@ public sealed record BridgeOptions
     }
 
     internal BridgeOptions NormalizeValues() => this with {
-        Mode = Enum.IsDefined(Mode) ? Mode : VirtualControllerMode.Ns2Pro,
+        Mode = Enum.IsDefined(Mode) ? Mode : VirtualControllerMode.Xbox360,
         InputKind = Enum.IsDefined(InputKind) ? InputKind : BridgeInputKind.KeyboardMouse,
         MouseMode = Enum.IsDefined(MouseMode) ? MouseMode : MouseEmulationMode.RightStick,
         GyroSource = Enum.IsDefined(GyroSource) ? GyroSource : GyroInputSource.Automatic,

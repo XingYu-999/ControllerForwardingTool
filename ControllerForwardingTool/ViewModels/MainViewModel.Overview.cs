@@ -1,3 +1,5 @@
+using Avalonia.Media;
+using ControllerForwardingTool.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -10,9 +12,20 @@ public partial class MainViewModel
     [ObservableProperty] public partial string OverviewAutoConnectionText { get; set; } = "正在检查连接状态…";
     [ObservableProperty] public partial string OverviewWindowsSummary { get; set; } = "等待 Windows 手柄枚举";
 
+    [ObservableProperty] public partial IImage? OverviewSourceImage { get; set; }
+    [ObservableProperty] public partial string OverviewSourceName { get; set; } = "";
+    [ObservableProperty] public partial string OverviewRouteState { get; set; } = "";
+    [ObservableProperty] public partial bool IsOverviewLive { get; set; }
+
     private void UpdateOverview()
     {
-        OverviewHeading = IsServerRunning ? !output.HostOnline ? "USB/IP 接收端未连接" : output.Live ? "输入正在转发" : "虚拟输出已启动，等待输入"
+        var status = GetTrayStatus();
+        OverviewSourceName = status.Source;
+        OverviewSourceImage = IsKeyboardMouseInput ? BridgeInputCards.FirstOrDefault(c => c.Key == "keyboard")?.Image
+            : ControllerImage(IsWindowsBridgeInput ? SelectedBridgeGamepad?.Layout ?? ControllerLayout.Generic : ControllerLayout.Switch2Pro);
+        IsOverviewLive = !status.Busy && status.Live;
+        OverviewRouteState = status.State;
+        OverviewHeading = IsVirtualBusy ? "正在更新虚拟手柄…" : IsServerRunning ? !output.HostOnline ? "USB/IP 接收端未连接" : output.Live ? "输入正在转发" : "虚拟输出已启动，等待输入"
             : IsDriverReady ? "运行环境就绪，选择你的输出身份" : "先准备 USB/IP 驱动";
         OverviewHint = IsServerRunning ? "在手柄测试中选择 Windows 输入，检查按键、摇杆和扳机，再进入游戏。"
             : IsDriverReady ? "在虚拟手柄页选择键鼠或实体手柄输入，再选择 Nintendo、Xbox 或 PlayStation 输出身份。"

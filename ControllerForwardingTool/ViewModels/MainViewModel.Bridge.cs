@@ -67,8 +67,9 @@ public partial class MainViewModel
     [ObservableProperty] public partial string InputHealthText { get; set; } = "等待输入";
     public bool CanManageDriver => !IsServerRunning && !IsVirtualBusy && !IsInstallingDriver;
     public bool CanUninstallDriver => driverRemovable && CanManageDriver;
+    public bool CanSelectOutput => !IsVirtualBusy;
     public bool CanEditMode => !IsVirtualBusy && !IsServerRunning;
-    public string VirtualModeStatus => IsServerRunning
+    public string VirtualModeStatus => IsVirtualBusy ? "正在更新虚拟手柄…" : IsServerRunning
         ? $"正在模拟 · {VirtualProfile.Get(output.Mode).Name}"
         : $"已选择 · {SelectedModeCard?.Profile.Name ?? "—"} · 未启动";
     partial void OnSelectedModeCardChanged(VirtualModeCard? value) => OnPropertyChanged(nameof(VirtualModeStatus));
@@ -77,7 +78,7 @@ public partial class MainViewModel
     private void InitializeBridge()
     {
         bridgeOptions = bridgeOptions.SelectRoute(bridgeOptions.Mode);
-        ModeCards = VirtualProfile.All.Select(p => new VirtualModeCard(p, SelectMode)).ToArray();
+        ModeCards = VirtualProfile.All.Select(p => new VirtualModeCard(p, SelectModeAsync)).ToArray();
         SelectMode(ModeCards.First(c => c.Profile.Mode == bridgeOptions.Mode));
         InitializeApplicationSettings();
         output.Options = bridgeOptions; transport.RumbleGain = bridgeOptions.RumbleGain;
@@ -85,9 +86,31 @@ public partial class MainViewModel
         output.Faulted += message => Ui(async () => { AddLog("虚拟输出", message); await StopServerAsync(); VirtualState = message; });
     }
 
+    private async Task SelectModeAsync(VirtualModeCard card)
+    {
+        if (!CanSelectOutput || closing || SelectedModeCard == card) return;
+        if (!IsServerRunning)
+        {
+            SelectMode(card);
+            return;
+        }
+        if (!ValidateOutput(card.Profile.Mode)) return;
+
+        // Keep the input locked across detach and re-attach, even if it goes offline.
+        IsVirtualBusy = true;
+        try
+        {
+            VirtualState = $"正在切换到 {card.Profile.Name}…";
+            await StopOutputAsync();
+            if (IsServerRunning || closing) return;
+            SelectMode(card);
+            await StartOutputAsync();
+        }
+        finally { IsVirtualBusy = false; }
+    }
+
     private void SelectMode(VirtualModeCard card)
     {
-        if (!CanEditMode || SelectedModeCard == card) return;
         if (SelectedModeCard is { } previous)
             routeDrafts[previous.Profile.Mode] = new(CaptureRouteDraft(), HasMappingChanges);
         SelectedModeCard = card;
@@ -258,10 +281,10 @@ public partial class VirtualModeCard : ObservableObject
 {
     public VirtualProfile Profile { get; }
     public CroppedBitmap Image { get; }
-    public IRelayCommand SelectCommand { get; }
+    public IAsyncRelayCommand SelectCommand { get; }
     [ObservableProperty] public partial bool IsSelected { get; set; }
     [ObservableProperty] public partial bool IsRunning { get; set; }
-    public VirtualModeCard(VirtualProfile profile, Action<VirtualModeCard> select)
+    public VirtualModeCard(VirtualProfile profile, Func<VirtualModeCard, Task> select)
     {
         Profile = profile;
         using var stream = AssetLoader.Open(new Uri($"avares://{typeof(App).Assembly.GetName().Name}/Assets/Controllers/{profile.Image}.png"));
@@ -278,6 +301,6 @@ public partial class VirtualModeCard : ObservableObject
             _ => new PixelRect(bitmap.PixelSize)
         };
         Image = new CroppedBitmap { Source = bitmap, SourceRect = frame };
-        SelectCommand = new RelayCommand(() => select(this));
+        SelectCommand = new AsyncRelayCommand(() => select(this));
     }
 }
