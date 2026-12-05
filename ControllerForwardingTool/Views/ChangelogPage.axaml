@@ -12,6 +12,15 @@
         <Border Background="{StaticResource AccentSoft}" CornerRadius="6" Padding="10,5" HorizontalAlignment="Left">
           <TextBlock Text="{x:Static app:AppIdentity.VersionLabel}" Foreground="{StaticResource AccentStrong}" FontWeight="SemiBold" />
         </Border>
+        <TextBlock Classes="section" Text="1.0.3 · 2026-12-05" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 修复启动模拟后进入按键映射页可能立即退回的问题。USB/IP 接收端在线时，即使暂时无法回读虚拟手柄，也可继续编辑映射。" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 运行中点击其他输出身份，虚拟手柄会短暂断开并按新身份重连。输入设备保持不变，各身份仍使用各自的映射。" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 首次启动默认选择 XBOX，已有配置继续使用保存的身份。输入设备上方新增启动和停止按钮。" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 概览用设备图标和箭头显示输入、输出及实时转发状态。" />
+      </StackPanel>
+    </Border>
+    <Border Classes="card">
+      <StackPanel Spacing="10">
         <TextBlock Classes="section" Text="1.0.2 · 2026-12-05" />
         <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 右击托盘图标可查看输入、输出与连接状态，启动或停止转发，调节当前线路的震动倍率，也可单独停止这一次震动。" />
         <TextBlock Classes="muted" TextWrapping="Wrap" Text="• 五种输出会按顺序转发近期采到的按下与松开，减少短按遗漏。摇杆和体感继续使用最新读数。" />

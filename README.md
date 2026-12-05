@@ -1,6 +1,6 @@
 # 手柄转发工具 · Controller Forwarding Tool
 
-**1.0.2 · Windows 11 x64**　[更新日志](CHANGELOG.md) · [完整使用指南](docs/02_USER_GUIDE.md)
+**1.0.3 · Windows 11 x64**　[更新日志](CHANGELOG.md) · [完整使用指南](docs/02_USER_GUIDE.md)
 
 想用 Switch 2 Pro 手柄玩只认 Xbox 的 PC 游戏？在「输入设备」选自己的手柄，在「输出身份」选 **XBOX**。游戏就能在本机识别一只虚拟 Xbox 360 手柄。没有手柄也可以用键盘和鼠标。
 
@@ -10,11 +10,11 @@
 
 | 你想做什么 | 选择哪个文件 |
 | --- | --- |
-| 安装或升级 | 运行 `ControllerForwardingTool-Setup-1.0.2.0-x64.exe`。默认仅为当前用户安装，如不需要登录后自启，在「选择附加任务」取消勾选。 |
-| 免安装运行 | 完整解压 `ControllerForwardingTool-win-x64-1.0.2.zip`，运行其中的 `ControllerForwardingTool.exe`。请保留 DLL 和 `drivers` 文件夹。 |
-| 查看第三方源码 | `ControllerForwardingTool-third-party-sources-1.0.2.zip` 供查阅和再分发，使用软件无需解压它。 |
+| 安装或升级 | 运行 `ControllerForwardingTool-Setup-1.0.3.0-x64.exe`。默认仅为当前用户安装，如不需要登录后自启，在「选择附加任务」取消勾选。 |
+| 免安装运行 | 完整解压 `ControllerForwardingTool-win-x64-1.0.3.zip`，运行其中的 `ControllerForwardingTool.exe`。请保留 DLL 和 `drivers` 文件夹。 |
+| 查看第三方源码 | `ControllerForwardingTool-third-party-sources-1.0.3.zip` 供查阅和再分发，使用软件无需解压它。 |
 
-本地发布文件放在 `artifacts/1.0.2/`，同目录的 `SHA256SUMS.txt` 可用于核对文件完整性。安装版和便携版均内含 .NET 运行时。普通运行无需管理员权限，安装虚拟输出驱动时会单独请求授权。
+本地发布文件放在 `artifacts/1.0.3/`，同目录的 `SHA256SUMS.txt` 可用于核对文件完整性。安装版和便携版均内含 .NET 运行时。普通运行无需管理员权限，安装虚拟输出驱动时会单独请求授权。
 
 **升级已有安装**时先从托盘「退出」，再运行新安装包。向导沿用原目录和安装范围，保留映射、校准和日志。同版本重新安装可修复缺失文件，也可从 Windows「已安装的应用 → 修改」进入。便携版请完整解压到新目录。
 

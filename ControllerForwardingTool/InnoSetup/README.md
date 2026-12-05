@@ -1,6 +1,6 @@
 # ControllerForwardingTool 安装包
 
-当前应用版本为 **1.0.2**。版本变化见[更新日志](../../CHANGELOG.md)，构建与验证见[发布说明](../../docs/04_BUILD_AND_VALIDATION.md)。安装器默认从发布的 EXE 读取文件版本 `1.0.2.0`，请先重新发布本版程序。
+当前应用版本为 **1.0.3**。版本变化见[更新日志](../../CHANGELOG.md)，构建与验证见[发布说明](../../docs/04_BUILD_AND_VALIDATION.md)。安装器默认从发布的 EXE 读取文件版本 `1.0.3.0`，请先重新发布本版程序。
 
 `ControllerForwardingTool.iss` 为手柄转发工具打包，首次安装提供安装范围选择：
 
